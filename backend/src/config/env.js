@@ -16,7 +16,7 @@ const envSchema = z.object({
   FRONTEND_URL: z.string().trim().default('http://localhost:5173'),
   MAX_EML_BYTES: z.coerce.number().int().min(1024).max(5 * 1024 * 1024).default(5 * 1024 * 1024),
   GEMINI_API_KEY: optionalString,
-  GEMINI_MODEL: z.string().trim().default('gemini-2.5-flash'),
+  GEMINI_MODEL: z.string().trim().default('gemini-3.8-flash'),
   VT_API_KEY: optionalString,
   URLHAUS_API_KEY: optionalString,
   ABUSEIPDB_API_KEY: optionalString,

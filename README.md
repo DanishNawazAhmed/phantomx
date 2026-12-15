@@ -8,7 +8,7 @@ Deterministic forensics, email-authentication analysis and real threat-intel loo
 
 ## Stack
 - **Frontend:** React 18, Vite, Tailwind CSS v4, React Router 6, Recharts, lucide-react, DOMPurify
-- **Backend:** Node.js 20+ (ESM), Express 4, Zod, Mongoose (MongoDB Atlas), JWT, helmet, express-rate-limit
+- **Backend:** Node.js 22+ (ESM), Express 4, Zod, Mongoose (MongoDB Atlas), JWT, helmet, express-rate-limit
 - **AI / TI (later phases):** `@google/genai`, VirusTotal v3, URLhaus v1, AbuseIPDB v2, Gmail API (read-only)
 - **Tests:** Vitest, Supertest, Testing Library, mongodb-memory-server
 - **Deploy:** Vercel (static frontend + Express as one serverless function under `/api`) + MongoDB Atlas

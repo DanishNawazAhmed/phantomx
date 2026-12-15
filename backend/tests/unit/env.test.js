@@ -15,7 +15,7 @@ describe('config/env', () => {
   it('applies defaults and turns optional integrations off when unset', () => {
     const env = buildEnv(base);
     expect(env.PORT).toBe(5000);
-    expect(env.GEMINI_MODEL).toBe('gemini-2.5-flash');
+    expect(env.GEMINI_MODEL).toBe('gemini-3.8-flash');
     expect(env.MAX_EML_BYTES).toBe(5 * 1024 * 1024);
     expect(env.features).toEqual({
       gemini: false, virustotal: false, urlhaus: false, abuseipdb: false, mailboxEncryption: false, gmailOAuth: false

@@ -5,7 +5,9 @@ import { getEnv } from './config/env.js';
 import { apiRouter } from './routes/index.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
-const LARGE_JSON_PATH = /^\/api\/investigations\/preview\/?$/i;
+// POST /api/investigations and /api/investigations/preview take pasted emails and parse JSON
+// themselves after requireAuth + rate limiting (routes/investigations.js).
+const LARGE_JSON_PATH = /^\/api\/investigations(?:\/preview)?\/?$/i;
 
 /** Build the Express app (no listen) so it can run locally, in tests, or as a Vercel function. */
 export function createApp() {
