@@ -35,7 +35,9 @@ ParsedEmail = {
   urls: [{ href, displayText, domain, mismatch, source: 'text'|'html' }],   // mismatch = visible text looks like a URL/domain different from href domain
   attachments: [{ filename, contentType, size, sha256 }],                  // sha256 computed in memory; content NOT kept
   sizeBytes: Number,
-  headers: { raw: [{ key, value }] }                  // every header, original order, keys lowercased, repeated keys kept (multiple Received)
+  headers: { raw: [{ key, value }] },                 // every header, original order, keys lowercased, repeated keys kept (multiple Received)
+  parseStatus: 'complete'|'partial',                  // 'partial' = mailparser failed and the fallback parser was used (added after Alan's review, F1)
+  parseWarnings: [String]                             // e.g. 'mime_child_limit_exceeded', 'header_too_large'; [] when complete
 }
 ```
 

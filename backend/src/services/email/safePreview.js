@@ -20,7 +20,7 @@ function sanitizeAddress(addr) {
   return {
     name: sanitizeText(addr.name ?? ''),
     address: sanitizeText(addr.address ?? ''),
-    domain: addr.domain ?? undefined
+    domain: addr.domain == null ? undefined : sanitizeText(addr.domain)
   };
 }
 
@@ -33,7 +33,7 @@ export function buildPreview(parsed) {
       from: sanitizeAddress(parsed.from),
       to,
       replyTo: sanitizeAddress(parsed.replyTo),
-      returnPath: parsed.returnPath ? { address: sanitizeText(parsed.returnPath.address), domain: parsed.returnPath.domain } : null,
+      returnPath: parsed.returnPath ? { address: sanitizeText(parsed.returnPath.address), domain: sanitizeText(parsed.returnPath.domain) } : null,
       date: parsed.date ?? null,
       messageId: sanitizeText(parsed.messageId ?? null)
     },

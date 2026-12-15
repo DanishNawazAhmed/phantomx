@@ -13,13 +13,18 @@
  *   X-Originating-IP style headers, attachments, links (parsed.urls),
  *   HTML resources (src/action/srcset/css url()), then a plain-text scan.
  * - Private / reserved IPv4 addresses are never emitted.
+ * - URLs and domains whose host fails isPublicUrlHost (IPv6 literals,
+ *   private or non-canonical numeric IPv4, .local/.internal/.lan/.home.arpa/
+ *   .localhost and similar, single-label names) are kept with confidence
+ *   'low' and evidence "non-public host, excluded from external lookups".
+ *   Phase 4 threat intel must call isPublicUrlHost before any request.
  * - Sender and recipient addresses are recorded with low confidence and are
  *   never flagged: every candidate starts as reputationStatus 'not_checked'.
  *
  * Pure, synchronous, no network, no DNS. Regexes use bounded quantifiers.
  */
 import { defang } from './defang.js';
-import { isPublicIPv4, normalizeIPv4, isValidIPv4 } from './ipFilters.js';
+import { isPublicIPv4, normalizeIPv4, isValidIPv4, classifyUrlHost } from './ipFilters.js';
 import { parseReceivedHops } from '../email/receivedHops.js';
 
 export const MAX_IOCS = 500;
@@ -44,6 +49,8 @@ const TEXT_IPV4_RE = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)/g;
 const HTML_ATTR_RE = /\b(src|action|formaction|background|poster|data)\s*=\s*(?:"([^"]{0,2048})"|'([^']{0,2048})'|([^\s"'>]{1,2048}))/gi;
 const HTML_SRCSET_RE = /\bsrcset\s*=\s*(?:"([^"]{0,4096})"|'([^']{0,4096})')/gi;
 const CSS_URL_RE = /url\(\s*["']?([^"')\s]{1,2048})["']?\s*\)/gi;
+const RAW_HOST_RE = /^[a-z][a-z0-9+.-]{0,31}:[/\\]{2}(?:[^@/\\?#]{0,1024}@)?(\[[^\]]{0,64}\]|[^:/\\?#]{0,253})/i;
+const NON_PUBLIC_NOTE = 'non-public host, excluded from external lookups';
 
 // ---------------------------------------------------------------- helpers --
 
@@ -115,13 +122,32 @@ function parseUrl(raw) {
   } catch {
     return null;
   }
+  const m = RAW_HOST_RE.exec(s);
   return {
     href: u.href,
     protocol: u.protocol,
     hostname: u.hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, ''),
+    // Host as written, before WHATWG rewrites e.g. "017.0.0.1" to "15.0.0.1".
+    rawHost: m ? m[1] : '',
     hasUserinfo: Boolean(u.username || u.password),
     raw: s,
   };
+}
+
+/**
+ * Host check for a parsed URL. Both the normalised and the as-written host
+ * must be public: a numeric form such as "017.0.0.1" or "0xC6.51.100.1" is
+ * ambiguous across resolvers, so it is never looked up even when WHATWG
+ * turns it into a public dotted quad.
+ */
+function urlHostStatus(u) {
+  const norm = classifyUrlHost(u.hostname);
+  if (!norm.isPublic) return norm;
+  const raw = u.rawHost.toLowerCase().replace(/\.$/, '');
+  if (raw && raw !== u.hostname && isValidIPv4(u.hostname)) {
+    return { isPublic: false, reason: `non-canonical numeric IPv4 form "${clip(u.rawHost, 60)}"` };
+  }
+  return norm;
 }
 
 function headerValues(parsed, key) {
@@ -171,7 +197,10 @@ function addEmail(c, address, sourceLocation, confidence, evidence) {
 
 function addDomain(c, domain, sourceLocation, confidence, evidence) {
   const d = normalizeDomain(domain);
-  if (d) c.add('domain', d, sourceLocation, confidence, evidence);
+  if (!d) return null;
+  const host = classifyUrlHost(d);
+  if (host.isPublic) c.add('domain', d, sourceLocation, confidence, evidence);
+  else c.add('domain', d, sourceLocation, 'low', `${evidence}; ${NON_PUBLIC_NOTE} (${host.reason})`);
   return d;
 }
 
@@ -194,21 +223,25 @@ function addUrl(c, raw, sourceLocation, confidence, evidence) {
   }
   if (!ALLOWED_URL_SCHEMES.has(u.protocol)) return; // javascript:, data:, cid:, tel: ...
   const hostIsIp = isValidIPv4(u.hostname);
-  const hostPrivate = hostIsIp && !isPublicIPv4(u.hostname);
+  const host = urlHostStatus(u);
   let conf = confidence;
   let ev = evidence;
-  if (hostIsIp && !hostPrivate) conf = 'high';
+  if (hostIsIp && host.isPublic) conf = 'high';
   if (u.hasUserinfo) {
     conf = 'high';
     ev = `${ev}; URL contains userinfo before "@", real host is ${u.hostname}`;
   }
-  if (hostPrivate) {
+  if (!host.isPublic) {
     conf = 'low';
-    ev = `${ev}; host is a private/reserved IP (not sent to threat intel)`;
+    ev = `${ev}; ${NON_PUBLIC_NOTE} (${host.reason})`;
   }
   c.add('url', u.href, sourceLocation, conf, ev);
-  if (hostIsIp) addIp(c, u.hostname, sourceLocation, conf, `Host of URL ${clip(u.href, 150)}`);
-  else addDomain(c, u.hostname, sourceLocation, conf, `Host of URL ${clip(u.href, 150)}`);
+  const hostEv = `Host of URL ${clip(u.href, 150)}`;
+  if (hostIsIp) {
+    if (host.isPublic) addIp(c, u.hostname, sourceLocation, conf, hostEv); // never emit an ambiguous or private IP
+  } else {
+    addDomain(c, u.hostname, sourceLocation, conf, hostEv);
+  }
 }
 
 // ------------------------------------------------------------ extraction --

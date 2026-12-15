@@ -49,8 +49,13 @@ function withDomain(entry) {
   return { name: String(entry.name ?? '').trim(), address, domain: domainOfAddress(address) };
 }
 
-function bareAddress(text) {
-  if (typeof text !== 'string') return null;
+// Address headers are short; capping the input keeps the two unanchored regexes below
+// from going quadratic on a huge header value with no "@" (ReDoS).
+const MAX_ADDRESS_HEADER = 1000;
+
+function bareAddress(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.slice(0, MAX_ADDRESS_HEADER);
   const m = /<([^<>\s]+@[^<>\s]+)>/.exec(text) ?? /([^\s<>"',;]+@[^\s<>"',;]+)/.exec(text);
   return m ? m[1] : null;
 }
@@ -67,7 +72,81 @@ function flattenAddresses(field) {
 }
 
 function stripTags(html) {
-  return html.replace(/<[^>]*>/g, ' ').replace(/[ \t]+/g, ' ').trim();
+  // [^<>] keeps this linear on input full of "<" with no ">" (ReDoS).
+  return html.replace(/<[^<>]*>/g, ' ').replace(/[ \t]+/g, ' ').trim();
+}
+
+// Fallback filename scan limits. Every loop and regex below is bounded, so hostile input stays linear.
+// The scan reads every line (no early stop), so a padded message cannot push an attachment past the scan.
+const SCAN_MAX_HEADER_TEXT = 4_096;
+const SCAN_MAX_ATTACHMENTS = 1_000;
+const PART_HEADER = /^(content-disposition|content-type)[ \t]*:/i;
+const FILENAME_PARAM = /;[ \t]*filename(\*?)[ \t]*=[ \t]*(?:"([^"\r\n]{1,255})"|([^;"\s]{1,255}))/i;
+const NAME_PARAM = /;[ \t]*name(\*?)[ \t]*=[ \t]*(?:"([^"\r\n]{1,255})"|([^;"\s]{1,255}))/i;
+const MIME_TYPE = /^([a-z0-9][a-z0-9.+-]{0,63}\/[a-z0-9][a-z0-9.+-]{0,63})$/i;
+
+/** Maps a mailparser error message to a parseWarnings code. */
+function warningFor(err) {
+  const message = String(err?.message ?? '');
+  if (/child nodes/i.test(message)) return 'mime_child_limit_exceeded';
+  if (/header size/i.test(message)) return 'header_too_large';
+  return 'parser_error';
+}
+
+function paramValue(text, re) {
+  const m = re.exec(text);
+  if (!m) return null;
+  let value = (m[2] ?? m[3] ?? '').trim();
+  if (m[1] === '*') {
+    // RFC 2231 form: charset'lang'percent-encoded value
+    value = value.replace(/^[^']*'[^']*'/, '');
+    try { value = decodeURIComponent(value); } catch { /* keep the raw value */ }
+  }
+  return value || null;
+}
+
+/**
+ * Fallback only: recovers attachment filenames from part headers when mailparser gives up.
+ * Groups header lines into blocks (blank line = block end), so body text is never read as a header.
+ * Hashes and sizes are unknown here, so they are null.
+ */
+function scanPartFilenames(raw) {
+  const blocks = [];
+  let block = [];
+  let current = null;
+  for (const line of raw.split(/\r?\n/)) {
+    if (line.trim() === '') {
+      if (block.length) blocks.push(block);
+      block = [];
+      current = null;
+    } else if (/^[ \t]/.test(line)) {
+      if (current && current.text.length < SCAN_MAX_HEADER_TEXT) current.text += ` ${line.trim()}`;
+    } else if (PART_HEADER.test(line) && block.length < 20) {
+      current = { key: line.slice(0, line.indexOf(':')).trim().toLowerCase(), text: line };
+      block.push(current);
+    } else {
+      current = null;
+    }
+  }
+  if (block.length) blocks.push(block);
+
+  const found = [];
+  for (const b of blocks) {
+    const disposition = b.find((h) => h.key === 'content-disposition');
+    const type = b.find((h) => h.key === 'content-type');
+    const filename = (disposition && paramValue(disposition.text, FILENAME_PARAM))
+      ?? (type && paramValue(type.text, NAME_PARAM));
+    if (!filename) continue;
+    const mime = type ? valueOf(type.text).split(';')[0].trim().toLowerCase() : '';
+    found.push({
+      filename,
+      contentType: MIME_TYPE.test(mime) ? mime : 'application/octet-stream',
+      size: null,
+      sha256: null
+    });
+    if (found.length >= SCAN_MAX_ATTACHMENTS) break;
+  }
+  return found;
 }
 
 /** Fallback when mailparser throws: split header and body at the first blank line, parse by hand. */
@@ -99,13 +178,13 @@ function manualParse(raw) {
     date: Number.isNaN(date) ? null : new Date(date),
     textBody: body,
     htmlBody: null,
-    attachments: []
+    attachments: scanPartFilenames(raw)
   };
 }
 
 function parseBareAddressHeader(value) {
   const address = bareAddress(value);
-  const name = value.replace(/<[^>]*>/, '').replace(/"/g, '').trim();
+  const name = value.slice(0, MAX_ADDRESS_HEADER).replace(/<[^<>]*>/, '').replace(/"/g, '').trim();
   return withDomain({ name: address && name === address ? '' : name, address });
 }
 
@@ -146,7 +225,10 @@ function attachmentInfo(a) {
   };
 }
 
-function finish({ sizeBytes, subject, messageId, date, from, to, replyTo, returnPath, textBody, htmlBody, attachments, headers }) {
+function finish({
+  sizeBytes, subject, messageId, date, from, to, replyTo, returnPath, textBody, htmlBody, attachments, headers,
+  parseStatus = 'complete', parseWarnings = []
+}) {
   const text = (textBody ?? '').slice(0, TEXT_LIMIT);
   const html = htmlBody ? htmlBody.slice(0, HTML_LIMIT) : null;
   return {
@@ -162,7 +244,10 @@ function finish({ sizeBytes, subject, messageId, date, from, to, replyTo, return
     urls: extractUrls({ textBody: text, htmlBody: html }),
     attachments: attachments ?? [],
     sizeBytes,
-    headers: { raw: headers ?? [] }
+    headers: { raw: headers ?? [] },
+    // 'partial' means mailparser could not read the whole MIME tree; attachments may be missing.
+    parseStatus,
+    parseWarnings
   };
 }
 
@@ -198,10 +283,12 @@ export async function parseEmail(input, { maxBytes } = {}) {
   }
 
   let parsed;
+  let parseError = null;
   try {
     parsed = await simpleParser(buf);
-  } catch {
+  } catch (err) {
     parsed = null;
+    parseError = err;
   }
 
   if (!parsed) {
@@ -219,7 +306,9 @@ export async function parseEmail(input, { maxBytes } = {}) {
       textBody: manual.textBody,
       htmlBody: manual.htmlBody,
       attachments: manual.attachments,
-      headers: lines
+      headers: lines,
+      parseStatus: 'partial',
+      parseWarnings: [warningFor(parseError)]
     });
   }
 

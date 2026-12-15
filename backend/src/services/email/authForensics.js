@@ -14,7 +14,14 @@
  *    sender before delivery or before upload. If options.trustedAuthservIds is
  *    given, the top-most header whose authserv-id is in that list is used
  *    instead, and none is used if nothing matches.
- *  - Received-SPF is only a fallback for SPF and only its top-most instance.
+ *  - Received-SPF is only a fallback for SPF and only its top-most instance,
+ *    and ONLY without trustedAuthservIds (manual .eml upload). In trusted mode
+ *    (mailbox sync) Received-SPF is never used because it is forgeable: if no
+ *    trusted Authentication-Results header matches, or it has no spf= method,
+ *    spf is 'unknown' with evidence "No trusted header evidence: ...".
+ *  - alignment.dkimAligned is computed only from DKIM results with
+ *    result === 'pass'. If no signature passed it is null: an unverified or
+ *    failed d= value proves nothing about alignment.
  *  - No header evidence -> 'unknown' (scoring: 0 points). 'none' is only used
  *    when a header explicitly says none (scoring: 2 points). Never 'pass'
  *    without a header saying pass.
@@ -340,13 +347,12 @@ function dmarcFromAR(ar) {
 // Alignment
 // ---------------------------------------------------------------------------
 
+/** Aligned if any PASSING signature's d= aligns with From; null if none passed (or no From). */
 function computeDkimAligned(fromDomain, dkim) {
   if (!orgDomain(fromDomain)) return null;
-  const withDomain = dkim.filter((d) => orgDomain(d.domain));
-  if (!withDomain.length) return null;
-  const passing = withDomain.filter((d) => d.result === 'pass');
-  const pool = passing.length ? passing : withDomain;
-  return pool.some((d) => domainsAligned(fromDomain, d.domain) === true);
+  const passing = dkim.filter((d) => d.result === 'pass' && orgDomain(d.domain));
+  if (!passing.length) return null;
+  return passing.some((d) => domainsAligned(fromDomain, d.domain) === true);
 }
 
 // ---------------------------------------------------------------------------
@@ -362,14 +368,22 @@ function computeDkimAligned(fromDomain, dkim) {
 export function analyzeAuth(parsed, options = {}) {
   const safe = parsed && typeof parsed === 'object' ? parsed : {};
   const headers = rawHeaderList(safe);
-  const ar = selectAuthResults(headers, options && options.trustedAuthservIds);
+  const trustedIds = options && options.trustedAuthservIds;
+  const trustedMode = Array.isArray(trustedIds) && trustedIds.length > 0;
+  const ar = selectAuthResults(headers, trustedIds);
   const noneOnly = Boolean(ar && ar.noneOnly);
   const noneEvidence = noneOnly ? arEvidence('none (no authentication methods applied)') : null;
+  const noTrusted = (method) => (ar
+    ? `No trusted header evidence: trusted Authentication-Results (${truncate(ar.authservId || '', 255)}) has no ${method}= result`
+    : 'No trusted header evidence: no Authentication-Results header from a trusted authserv-id');
 
-  const spf = spfFromAR(ar) || spfFromReceivedSpf(headers) || {
+  // Received-SPF is forgeable: only a fallback for manual uploads, never in trusted mode.
+  const spf = spfFromAR(ar) || (trustedMode ? null : spfFromReceivedSpf(headers)) || {
     result: 'unknown',
     domain: null,
-    evidence: noneEvidence || 'No header evidence: no Authentication-Results spf= or Received-SPF header found',
+    evidence: noneEvidence || (trustedMode
+      ? noTrusted('spf')
+      : 'No header evidence: no Authentication-Results spf= or Received-SPF header found'),
   };
 
   const dkim = dkimResults(ar, headers);
@@ -377,7 +391,9 @@ export function analyzeAuth(parsed, options = {}) {
   const dmarc = dmarcFromAR(ar) || {
     result: 'unknown',
     policy: null,
-    evidence: noneEvidence || 'No header evidence: no Authentication-Results dmarc= found',
+    evidence: noneEvidence || (trustedMode
+      ? noTrusted('dmarc')
+      : 'No header evidence: no Authentication-Results dmarc= found'),
   };
 
   const fromDomain = normalizeDomain(safe.from && safe.from.domain)

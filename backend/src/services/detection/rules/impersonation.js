@@ -4,7 +4,8 @@ import { registrableDomain, normalizeDomain, isIPv4 } from '../domains.js';
 import { levenshtein, normalizeDigits } from '../levenshtein.js';
 
 const TITLE = /\b(ceo|cfo|coo|cto|cio|president|chairman|director|vice president|managing director|accounts payable|payroll)\b/i;
-const EMAIL_IN_TEXT = /([a-z0-9._%+-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+))/i;
+// Bounded quantifiers: the unbounded form was quadratic on a long display name with no "@" (ReDoS).
+const EMAIL_IN_TEXT = /([a-z0-9._%+-]{1,64}@([a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,10}))/i;
 
 const labelOf = (domain) => registrableDomain(domain).split('.')[0];
 const lettersAndDigits = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -63,7 +64,12 @@ export const impersonationRules = [
     description: 'Sender domain uses an xn-- encoded label, which can hide look-alike characters.',
     evaluate({ parsed }) {
       const domain = parsed.from?.domain;
-      if (!domain || !domain.split('.').some((l) => l.startsWith('xn--'))) return null;
+      if (!domain) return null;
+      // A raw UTF-8 (SMTPUTF8) header carries the IDN in Unicode form, not xn--, so a
+      // homograph such as "pаypal.com" (Cyrillic а) must also fire this rule.
+      // eslint-disable-next-line no-control-regex
+      if (/[^\x00-\x7f]/.test(domain)) return { fromDomain: domain, decodedLabel: domain };
+      if (!domain.split('.').some((l) => l.startsWith('xn--'))) return null;
       return { fromDomain: domain, decodedLabel: domainToUnicode(domain) };
     }
   },

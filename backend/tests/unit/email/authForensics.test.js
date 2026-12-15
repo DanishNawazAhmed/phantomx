@@ -151,8 +151,44 @@ describe('services/email/authForensics analyzeAuth', () => {
     it('with trustedAuthservIds and no match -> unknown, never the forged pass', () => {
       const { authResults } = analyzeAuth(email({ from: 'it@bank.example.com', raw }), { trustedAuthservIds: ['mx.other.test'] });
       expect(authResults.spf.result).toBe('unknown');
+      expect(authResults.spf.evidence).toMatch(/^No trusted header evidence: /);
       expect(authResults.dmarc.result).toBe('unknown');
+      expect(authResults.dmarc.evidence).toMatch(/^No trusted header evidence: /);
       expect(authResults.dkim).toEqual([]);
+    });
+  });
+
+  describe('trusted mode never falls back to Received-SPF (F6)', () => {
+    const rspf = { key: 'received-spf', value: 'pass (forged) client-ip=203.0.113.9; envelope-from=bounce@example.net' };
+
+    it('no matching trusted AR header -> spf unknown even with Received-SPF pass', () => {
+      const { authResults } = analyzeAuth(email({ raw: [rspf, AR('mx.forged.test; spf=pass smtp.mailfrom=example.net')] }), { trustedAuthservIds: ['mx.recipient.test'] });
+      expect(authResults.spf).toEqual({
+        result: 'unknown',
+        domain: null,
+        evidence: 'No trusted header evidence: no Authentication-Results header from a trusted authserv-id',
+      });
+    });
+
+    it('trusted AR header without spf= -> spf unknown, Received-SPF ignored', () => {
+      const { authResults } = analyzeAuth(email({ raw: [AR('mx.recipient.test; dmarc=fail header.from=example.com'), rspf] }), { trustedAuthservIds: ['mx.recipient.test'] });
+      expect(authResults.spf.result).toBe('unknown');
+      expect(authResults.spf.evidence).toBe('No trusted header evidence: trusted Authentication-Results (mx.recipient.test) has no spf= result');
+      expect(authResults.dmarc.result).toBe('fail');
+    });
+
+    it('trusted AR spf= still wins in trusted mode', () => {
+      const { authResults } = analyzeAuth(email({ raw: [AR('mx.recipient.test; spf=softfail smtp.mailfrom=example.net'), rspf] }), { trustedAuthservIds: ['mx.recipient.test'] });
+      expect(authResults.spf).toMatchObject({ result: 'softfail', domain: 'example.net' });
+    });
+
+    it('without trustedAuthservIds (manual upload) the Received-SPF fallback stays', () => {
+      for (const options of [undefined, {}, { trustedAuthservIds: [] }]) {
+        const { authResults } = analyzeAuth(email({ raw: [rspf] }), options);
+        expect(authResults.spf).toMatchObject({ result: 'pass', domain: 'example.net' });
+        expect(authResults.spf.evidence.startsWith('Received-SPF: ')).toBe(true);
+        expect(authResults.disclaimer).toBe(AUTH_DISCLAIMER);
+      }
     });
   });
 
@@ -176,10 +212,22 @@ describe('services/email/authForensics analyzeAuth', () => {
       expect(authResults.alignment.dkimAligned).toBe(false);
     });
 
-    it('DKIM-Signature alone is unknown (never pass) but still gives alignment', () => {
+    it('DKIM-Signature alone is unknown (never pass) and gives no alignment claim', () => {
       const { authResults } = analyzeAuth(email({ from: 'a@example.com', raw: [DKIM_SIG('mail.example.com', 's')] }));
       expect(authResults.dkim).toEqual([{ result: 'unknown', domain: 'mail.example.com', selector: 's', evidence: expect.any(String) }]);
-      expect(authResults.alignment.dkimAligned).toBe(true);
+      expect(authResults.alignment.dkimAligned).toBeNull();
+    });
+
+    it('dkimAligned uses only passing signatures (F6)', () => {
+      const run = (arValue, sigs = []) => analyzeAuth(email({ from: 'a@example.com', raw: [AR(arValue), ...sigs] })).authResults.alignment.dkimAligned;
+      // failed signature with an aligned d= proves nothing -> null
+      expect(run('mx.recipient.test; dkim=fail header.d=example.com', [DKIM_SIG('example.com', 's')])).toBeNull();
+      // failed aligned + passing misaligned -> false
+      expect(run('mx.recipient.test; dkim=fail header.d=example.com; dkim=pass header.d=esp.example.net')).toBe(false);
+      // passing misaligned + passing aligned -> true
+      expect(run('mx.recipient.test; dkim=pass header.d=esp.example.net; dkim=pass header.d=mail.example.com')).toBe(true);
+      // unverified aligned signature + passing misaligned -> false (unverified d= ignored)
+      expect(run('mx.recipient.test; dkim=pass header.d=esp.example.net', [DKIM_SIG('example.com', 's')])).toBe(false);
     });
 
     it('parseDkimSignature reads folded d= and s=', () => {

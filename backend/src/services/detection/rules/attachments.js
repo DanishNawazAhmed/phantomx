@@ -86,5 +86,26 @@ export const attachmentRules = [
     evaluate({ parsed }) {
       return evidenceOf(byExtension(parsed.attachments, MACRO_OFFICE));
     }
+  },
+  {
+    id: 'R-ATT-006',
+    name: 'Email MIME structure could not be fully parsed',
+    category: 'attachment',
+    severity: 'high',
+    description: 'The message was too large or malformed for a full parse, so attachments may be hidden. Filenames came from a basic scan and have no hashes.',
+    evaluate({ parsed }) {
+      const warnings = Array.isArray(parsed.parseWarnings) ? parsed.parseWarnings : [];
+      if (parsed.parseStatus !== 'partial' && warnings.length === 0) return null;
+      const first = (parsed.attachments ?? [])[0];
+      return {
+        filename: first?.filename ?? null,
+        extension: extensionOf(first?.filename),
+        sha256: null,
+        sizeBytes: null,
+        matchCount: (parsed.attachments ?? []).length,
+        parseStatus: parsed.parseStatus ?? 'partial',
+        warnings: warnings.slice(0, 5)
+      };
+    }
   }
 ];

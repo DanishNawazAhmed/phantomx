@@ -86,4 +86,82 @@ export function isPublicIPv4(ip) {
   return parseIPv4(ip) !== null && reservedRangeOf(ip) === null;
 }
 
+// ------------------------------------------------------- URL host check --
+
+/**
+ * Suffixes that never resolve on the public internet (RFC 6761/6762/8375,
+ * ICANN name-collision list, common corporate conventions). A host equal to
+ * one of these or ending in "." + one of these is not public.
+ * Note: the RFC 2606 names .test and .example are NOT listed, so synthetic
+ * fixtures can exercise the public-host path (same idea as TEST-NET IPs).
+ */
+export const NON_PUBLIC_SUFFIXES = Object.freeze([
+  'local', 'localhost', 'localdomain', 'internal', 'intranet', 'lan', 'home', 'corp',
+  'private', 'invalid', 'arpa', // arpa covers home.arpa and in-addr.arpa / ip6.arpa
+]);
+
+const DNS_LABEL_RE = /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9])?$/;
+const TLD_RE = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
+const NUMERIC_LABEL_RE = /^(?:\d+|0x[0-9a-f]*)$/;
+
+/**
+ * True when the last label is a number (decimal, octal-looking or 0x hex).
+ * The WHATWG URL parser and inet_aton() read such hosts as IPv4 addresses,
+ * e.g. "127.1", "0x7f.1", "017.0.0.1", "2130706433".
+ */
+function endsInNumber(host) {
+  const labels = host.split('.');
+  if (labels.length > 1 && labels[labels.length - 1] === '') labels.pop();
+  return NUMERIC_LABEL_RE.test(labels[labels.length - 1] || '');
+}
+
+/**
+ * Classify a URL host for external lookups.
+ * Returns { isPublic, reason } where reason is null for public hosts.
+ *
+ * Public only when the host is
+ *   - a canonical dotted-quad IPv4 outside every reserved range, or
+ *   - a DNS name of two or more labels whose TLD looks real (letters or
+ *     xn-- punycode) and is not an internal suffix.
+ * Not public: IPv6 literals (we only do IPv4 threat intel), private/reserved
+ * IPv4, any non-canonical numeric form ("127.1", "0x7f.1", "017.0.0.1",
+ * "2130706433"; resolvers disagree on these, so never look them up),
+ * internal suffixes, single-label names, whitespace or invalid characters.
+ */
+export function classifyUrlHost(host) {
+  if (typeof host !== 'string' || host === '') return { isPublic: false, reason: 'empty host' };
+  if (/\s/.test(host)) return { isPublic: false, reason: 'host contains whitespace' };
+  let h = host.toLowerCase();
+  if (h.includes(':') || h.startsWith('[')) return { isPublic: false, reason: 'IPv6 literal (only IPv4 is looked up)' };
+  if (h.endsWith('.')) h = h.slice(0, -1);
+  if (!h || h.length > 253) return { isPublic: false, reason: 'invalid host' };
+
+  if (endsInNumber(h)) {
+    const canonical = normalizeIPv4(h);
+    if (canonical === null || canonical !== h) {
+      return { isPublic: false, reason: 'non-canonical numeric IPv4 form' };
+    }
+    const range = reservedRangeOf(canonical);
+    if (range) return { isPublic: false, reason: `private/reserved IPv4 address (${range.label})` };
+    return { isPublic: true, reason: null };
+  }
+
+  const labels = h.split('.');
+  if (labels.length < 2) return { isPublic: false, reason: 'single-label (intranet) name' };
+  if (!labels.every((l) => DNS_LABEL_RE.test(l))) return { isPublic: false, reason: 'invalid host name' };
+  const tld = labels[labels.length - 1];
+  if (!TLD_RE.test(tld)) return { isPublic: false, reason: 'invalid top-level domain' };
+  const suffix = NON_PUBLIC_SUFFIXES.find((s) => tld === s || h.endsWith(`.${s}`));
+  if (suffix) return { isPublic: false, reason: `internal name (.${suffix})` };
+  return { isPublic: true, reason: null };
+}
+
+/**
+ * True only for hosts that may be sent to external threat intelligence.
+ * Phase 4 must call this before any VirusTotal / URLhaus request.
+ */
+export function isPublicUrlHost(host) {
+  return classifyUrlHost(host).isPublic;
+}
+
 export default isPublicIPv4;

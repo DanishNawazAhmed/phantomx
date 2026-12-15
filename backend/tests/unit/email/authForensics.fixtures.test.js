@@ -41,7 +41,8 @@ const CASES = {
     spf: { result: 'softfail', domain: 'vendor-billing.example.net' },
     dkim: [{ result: 'fail', domain: 'vendor-billing.example.net', selector: 'sel1' }],
     dmarc: { result: 'fail', policy: 'quarantine' },
-    alignment: { returnPathAligned: true, dkimAligned: true, replyToAligned: null },
+    // d= matches From, but the signature failed -> no alignment claim (F6)
+    alignment: { returnPathAligned: true, dkimAligned: null, replyToAligned: null },
     hops: [HOP0, { from: 'smtp.vendor-billing.example.net', by: 'mx1.example.com', ip: '203.0.113.77' }],
   },
   'bec-wire.eml': {

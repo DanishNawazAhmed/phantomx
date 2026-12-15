@@ -56,7 +56,7 @@ Malicious-attachment lure with a double extension.
 
 - From `"Accounts Payable" <ap@vendor-billing.example.net>`, Return-Path same address, no Reply-To, To `finance@example.com`.
 - Received: index 0 `198.51.100.10`, index 1 `203.0.113.77` (sender). `X-Originating-IP: [10.20.30.40]` (private, must be excluded).
-- Auth: `spf=softfail`, `dkim=fail` (d=vendor-billing.example.net, s=sel1, "body hash did not verify"), `dmarc=fail` (p=QUARANTINE). DKIM-Signature present with d=/s= as above. Alignment: returnPath aligned, dkim aligned by domain (but the result is fail).
+- Auth: `spf=softfail`, `dkim=fail` (d=vendor-billing.example.net, s=sel1, "body hash did not verify"), `dmarc=fail` (p=QUARANTINE). DKIM-Signature present with d=/s= as above. Alignment: returnPath aligned, dkimAligned `null` (only passing signatures count; this one failed, although d= matches the From domain).
 - Attachments (decoded content is harmless text):
 
 | filename | contentType | size | sha256 |

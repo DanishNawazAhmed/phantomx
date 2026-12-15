@@ -11,10 +11,10 @@ import { parsedFixture, addr } from './helpers.js';
 const ids = (results) => results.map((r) => r.ruleId);
 
 describe('runRules: catalogue and output shape', () => {
-  it('knows the 24 rules from scoring-and-rules.md', () => {
-    expect(RULE_IDS).toHaveLength(24);
-    expect(new Set(RULE_IDS).size).toBe(24);
-    expect(Object.keys(RULE_WEIGHTS)).toHaveLength(24);
+  it('knows the 25 rules from scoring-and-rules.md', () => {
+    expect(RULE_IDS).toHaveLength(25);
+    expect(new Set(RULE_IDS).size).toBe(25);
+    expect(Object.keys(RULE_WEIGHTS)).toHaveLength(25);
   });
 
   it('returns only fired rules, in catalogue order, with the documented fields', () => {
@@ -128,5 +128,35 @@ describe('domain helpers', () => {
     expect(isIPv4('192.0.2.10')).toBe(true);
     expect(isIPv4('256.1.1.1')).toBe(false);
     expect(isIPv4('example.org')).toBe(false);
+  });
+});
+
+describe('R-ATT-006: partial MIME parse', () => {
+  it('fires for a partial parse, even when no attachment was recovered', () => {
+    const p = parsedFixture({ parseStatus: 'partial', parseWarnings: ['parser_error'] });
+    const [r] = runRules(p).filter((x) => x.ruleId === 'R-ATT-006');
+    expect(r).toEqual(expect.objectContaining({ category: 'attachment', severity: 'high', weight: 12 }));
+    expect(r.evidence).toEqual(expect.objectContaining({ parseStatus: 'partial', warnings: ['parser_error'], sha256: null, sizeBytes: null }));
+  });
+
+  it('fires when warnings are present even if the status says complete', () => {
+    const p = parsedFixture({ parseStatus: 'complete', parseWarnings: ['header_too_large'] });
+    expect(ids(runRules(p))).toContain('R-ATT-006');
+  });
+
+  it('stays silent for a complete parse with no warnings', () => {
+    expect(ids(runRules(parsedFixture({ parseStatus: 'complete', parseWarnings: [] })))).not.toContain('R-ATT-006');
+    expect(ids(runRules(parsedFixture()))).not.toContain('R-ATT-006');
+  });
+
+  it('keeps existing attachment rules firing on recovered filenames with null hashes', () => {
+    const p = parsedFixture({
+      parseStatus: 'partial',
+      parseWarnings: ['mime_child_limit_exceeded'],
+      attachments: [{ filename: 'invoice.pdf.exe', contentType: 'application/octet-stream', size: null, sha256: null }]
+    });
+    const fired = runRules(p).filter((x) => x.category === 'attachment');
+    expect(ids(fired)).toEqual(expect.arrayContaining(['R-ATT-004', 'R-ATT-001', 'R-ATT-006']));
+    expect(fired.find((x) => x.ruleId === 'R-ATT-004').evidence).toEqual(expect.objectContaining({ sha256: null, sizeBytes: null }));
   });
 });

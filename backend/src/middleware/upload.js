@@ -33,7 +33,10 @@ export function emlUploadMiddleware() {
       if (err instanceof multer.MulterError) {
         return next(new HttpError(400, 'VALIDATION_ERROR', 'Invalid upload', [{ path: ['file'], message: err.message }]));
       }
-      next(err);
+      if (err instanceof HttpError) return next(err);
+      // Busboy parse errors ("Unexpected end of form", "Malformed part header", missing boundary)
+      // are plain Errors: report them as a client error, not a logged 500, and do not echo them.
+      next(new HttpError(400, 'VALIDATION_ERROR', 'Malformed multipart upload'));
     });
   };
 }

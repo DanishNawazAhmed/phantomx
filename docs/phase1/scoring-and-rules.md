@@ -146,6 +146,7 @@ Credential-lure paths: `/login`, `/signin`, `/sign-in`, `/verify`, `/reset`, `/a
 | R-ATT-003 | Archive attachment (.zip) | low | 5 | filename | Routine file sharing |
 | R-ATT-004 | Double extension ending in an executable or script | critical | 25 | filename, extensions | Almost none. Example: `invoice.pdf.exe` |
 | R-ATT-005 | Macro-enabled Office file (.docm, .xlsm, .pptm, .dotm, .xltm) | high | 15 | filename | Finance teams send macro workbooks. Phase 1 checks extension only, not macro content |
+| R-ATT-006 | Email MIME structure could not be fully parsed (`parseStatus` `partial`, or any `parseWarnings`) | high | 12 | parseStatus, warnings, filename (first recovered), matchCount | Rare in normal mail. Fires on very large or malformed MIME (over 1000 parts, a header over 1 MB, or another parser error). Attachment filenames come from a basic scan, so sha256 and size are null |
 
 R-ATT-001 extensions: `.exe .scr .js .vbs .lnk .iso .bat .cmd .ps1 .msi` (`.scr .bat .cmd .ps1 .msi` added to the spec list, configurable).
 

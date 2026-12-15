@@ -6,7 +6,7 @@ export const RULE_WEIGHTS = Object.freeze({
   'R-IMP-001': 12, 'R-IMP-002': 15, 'R-IMP-003': 12, 'R-IMP-004': 8, 'R-IMP-005': 15,
   'R-HDR-001': 8, 'R-HDR-002': 6,
   'R-URL-001': 12, 'R-URL-002': 12, 'R-URL-003': 6, 'R-URL-004': 5, 'R-URL-005': 4, 'R-URL-006': 8, 'R-URL-007': 12,
-  'R-ATT-001': 18, 'R-ATT-002': 10, 'R-ATT-003': 5, 'R-ATT-004': 25, 'R-ATT-005': 15,
+  'R-ATT-001': 18, 'R-ATT-002': 10, 'R-ATT-003': 5, 'R-ATT-004': 25, 'R-ATT-005': 15, 'R-ATT-006': 12,
   'R-SE-001': 3, 'R-SE-002': 4, 'R-SE-003': 4, 'R-SE-004': 10, 'R-SE-005': 4
 });
 

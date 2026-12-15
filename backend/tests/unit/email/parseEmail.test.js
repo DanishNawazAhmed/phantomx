@@ -128,3 +128,67 @@ describe('parseEmail: input gate (400 INVALID_EMAIL)', () => {
     await expect(parseEmail(s, { maxBytes: Buffer.byteLength(s) })).resolves.toMatchObject({ textBody: s });
   });
 });
+
+describe('parseEmail: parse status (F1 contract)', () => {
+  const multipart = (parts, boundary = 'BND') => [
+    'From: a@example.org', 'Subject: Many parts', 'MIME-Version: 1.0',
+    `Content-Type: multipart/mixed; boundary="${boundary}"`, '',
+    ...parts.flatMap((p) => [`--${boundary}`, ...p, '']),
+    `--${boundary}--`, ''
+  ].join('\r\n');
+  const TEXT_PART = ['Content-Type: text/plain', '', 'filler text, filename="decoy.exe" appears only in the body'];
+  const exePart = (name) => [
+    `Content-Type: application/octet-stream; name="${name}"`,
+    `Content-Disposition: attachment; filename="${name}"`,
+    'Content-Transfer-Encoding: base64', '', 'TVqQAAMAAAAEAAAA'
+  ];
+
+  it('marks a normal parse complete with no warnings', async () => {
+    const p = await parseEmail(EML);
+    expect(p.parseStatus).toBe('complete');
+    expect(p.parseWarnings).toEqual([]);
+  });
+
+  it('marks a body-only paste complete with no warnings', async () => {
+    const p = await parseEmail('Hello, see the notes below.');
+    expect(p.parseStatus).toBe('complete');
+    expect(p.parseWarnings).toEqual([]);
+  });
+
+  it('over 1000 MIME parts: partial, and the attachment filename is still recovered', async () => {
+    const parts = [...Array.from({ length: 1000 }, () => TEXT_PART), exePart('invoice.pdf.exe')];
+    const p = await parseEmail(multipart(parts));
+    expect(p.parseStatus).toBe('partial');
+    expect(p.parseWarnings).toEqual(['mime_child_limit_exceeded']);
+    expect(p.attachments).toEqual([
+      { filename: 'invoice.pdf.exe', contentType: 'application/octet-stream', size: null, sha256: null }
+    ]);
+  });
+
+  it('recovers RFC 2231 encoded filenames in the fallback scan', async () => {
+    const encoded = [
+      'Content-Type: application/octet-stream',
+      "Content-Disposition: attachment; filename*=UTF-8''report%20final.pdf.exe",
+      '', 'TVqQAAMAAAAEAAAA'
+    ];
+    const p = await parseEmail(multipart([...Array.from({ length: 1000 }, () => TEXT_PART), encoded]));
+    expect(p.parseStatus).toBe('partial');
+    expect(p.attachments.map((a) => a.filename)).toEqual(['report final.pdf.exe']);
+  });
+
+  it('caps recovered attachments at 1000 so a huge message stays bounded', async () => {
+    const parts = Array.from({ length: 1100 }, (_, i) => exePart(`f${i}.exe`));
+    const p = await parseEmail(multipart(parts));
+    expect(p.parseStatus).toBe('partial');
+    expect(p.attachments).toHaveLength(1000);
+    expect(p.attachments[0].filename).toBe('f0.exe');
+  });
+
+  it('a header over mailparser\'s 1 MB limit: partial with header_too_large', async () => {
+    const raw = multipart([exePart('payload.scr')]).replace('Subject: Many parts', `Subject: ${'x'.repeat(1_100_000)}`);
+    const p = await parseEmail(raw);
+    expect(p.parseStatus).toBe('partial');
+    expect(p.parseWarnings).toEqual(['header_too_large']);
+    expect(p.attachments.map((a) => a.filename)).toEqual(['payload.scr']);
+  });
+});

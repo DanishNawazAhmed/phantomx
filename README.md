@@ -3,7 +3,7 @@
 **AI-powered phishing detection, email forensics & threat intelligence platform** for Tier 1/Tier 2 SOC workflows.
 Deterministic forensics, email-authentication analysis and real threat-intel lookups drive the verdict; Google Gemini only explains and correlates evidence and can never override the deterministic risk score.
 
-> Status: **Phase 2 of 9 — scaffolding, health check and authentication.** Detection features arrive in later phases.
+> Status: **Phase 3 of 9 — forensics core** (email parsing + safe preview, SPF/DKIM/DMARC header forensics, 25 deterministic detection rules, IOC extraction/export). Threat intel, Gemini and scoring arrive in Phase 4.
 > Full specification: [`docs/SPEC.md`](docs/SPEC.md) · Approved design: [`docs/phase1/`](docs/phase1/)
 
 ## Stack
@@ -41,6 +41,7 @@ npm test --prefix frontend
 | POST | `/api/auth/register` | – | Create account → JWT |
 | POST | `/api/auth/login` | – | Log in → JWT |
 | GET | `/api/auth/me` | Bearer | Current user + settings |
+| POST | `/api/investigations/preview` | Bearer | Parse an `.eml` upload or pasted email; nothing saved, no external calls |
 
 ## Known limitations
 - React Router is pinned to 6.x by the project spec. `npm audit` reports advisories for 6.x (open redirect via backslash paths in `<Link>`/`navigate`, SSR hydration, a matchPath ReDoS). PhantomX does not use SSR and never navigates to user-supplied paths; an upgrade to v7 is tracked for a later phase.
