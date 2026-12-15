@@ -1,0 +1,29 @@
+Return-Path: <dse@docusign-notify.example.net>
+Received: from mx1.example.com (mx1.example.com [198.51.100.10])
+	by mailstore.example.com (Postfix) with ESMTPS id 9A6F71C0210
+	for <analyst@example.com>; Tue, 15 Dec 2026 14:20:33 +0000 (UTC)
+Authentication-Results: mx1.example.com;
+	spf=neutral (mx1.example.com: 203.0.113.88 is neither permitted nor denied by domain of dse@docusign-notify.example.net) smtp.mailfrom=dse@docusign-notify.example.net;
+	dkim=none (message not signed);
+	dmarc=none header.from=docusign-notify.example.net
+Received-SPF: neutral (mx1.example.com: 203.0.113.88 is neither permitted nor denied by domain of dse@docusign-notify.example.net) client-ip=203.0.113.88; envelope-from=dse@docusign-notify.example.net; helo=mail.docusign-notify.example.net;
+Received: from mail.docusign-notify.example.net (unknown [203.0.113.88])
+	by mx1.example.com (Postfix) with ESMTP id 6E2B4E0063
+	for <analyst@example.com>; Tue, 15 Dec 2026 14:20:30 +0000 (UTC)
+From: "DocuSign" <dse@docusign-notify.example.net>
+To: "SOC Analyst" <analyst@example.com>
+Subject: Please review and sign: Q4 Contract Amendment
+Date: Tue, 15 Dec 2026 14:20:28 +0000
+Message-ID: <phx-fixture-html-0006@docusign-notify.example.net>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+<html><body>
+<p>You have received a document to review and sign: <b>Q4 Contract Amendment.pdf</b></p>
+<p>Please review the document today. The envelope expires at midnight.</p>
+<p><a href="https://bit.ly/phx-fixture-01">REVIEW DOCUMENT</a></p>
+<p>Or copy this address: <a href="https://www.docusign.com@docusign-review.test/sign/envelope?id=phx-0001">https://www.docusign.com/sign</a></p>
+<p><a href="https://docs.secure.login.account.docusign-review.test/signin">View on mobile</a></p>
+<p>Do not share this email. It contains a secure link to your document.</p>
+</body></html>

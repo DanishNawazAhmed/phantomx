@@ -1,0 +1,53 @@
+Return-Path: <ap@vendor-billing.example.net>
+Received: from mx1.example.com (mx1.example.com [198.51.100.10])
+	by mailstore.example.com (Postfix) with ESMTPS id 5A0B11C0077
+	for <finance@example.com>; Mon, 14 Dec 2026 10:03:12 +0000 (UTC)
+Authentication-Results: mx1.example.com;
+	spf=softfail (mx1.example.com: domain of transitioning ap@vendor-billing.example.net does not designate 203.0.113.77 as permitted sender) smtp.mailfrom=ap@vendor-billing.example.net;
+	dkim=fail (body hash did not verify) header.d=vendor-billing.example.net header.s=sel1;
+	dmarc=fail (p=QUARANTINE sp=QUARANTINE dis=QUARANTINE) header.from=vendor-billing.example.net
+Received-SPF: softfail (mx1.example.com: domain of transitioning ap@vendor-billing.example.net does not designate 203.0.113.77 as permitted sender) client-ip=203.0.113.77; envelope-from=ap@vendor-billing.example.net; helo=smtp.vendor-billing.example.net;
+Received: from smtp.vendor-billing.example.net (unknown [203.0.113.77])
+	by mx1.example.com (Postfix) with ESMTP id 1C9F0E0020
+	for <finance@example.com>; Mon, 14 Dec 2026 10:03:09 +0000 (UTC)
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=vendor-billing.example.net; s=sel1;
+	h=from:to:subject:date:message-id; bh=c3ludGhldGljLWJvZHktaGFzaC1waHgtZml4dHVyZQ==;
+	b=c3ludGhldGljLXNpZ25hdHVyZS1ub3QtdmFsaWQtcGh4LWZpeHR1cmUtMDAwMg==
+X-Originating-IP: [10.20.30.40]
+From: "Accounts Payable" <ap@vendor-billing.example.net>
+To: "Finance Team" <finance@example.com>
+Subject: Invoice INV-20261214 - payment overdue
+Date: Mon, 14 Dec 2026 10:03:05 +0000
+Message-ID: <phx-fixture-att-0002@vendor-billing.example.net>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="phx-b2-att"
+
+--phx-b2-att
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Hello,
+
+Please find attached invoice INV-20261214. The payment is overdue; please process it immediately to avoid late fees.
+Open the attached invoice for the bank details and the remittance advice.
+
+Regards,
+Accounts Payable
+
+--phx-b2-att
+Content-Type: application/octet-stream; name="invoice.pdf.exe"
+Content-Disposition: attachment; filename="invoice.pdf.exe"
+Content-Transfer-Encoding: base64
+
+UGhhbnRvbVggc3ludGhldGljIHRlc3QgZml4dHVyZS4gVGhpcyBmaWxlIGlzIHBsYWluIHRleHQs
+IG5vdCBhbiBleGVjdXRhYmxlLiBTYWZlIHRvIG9wZW4uCg==
+
+--phx-b2-att
+Content-Type: text/html; name="remittance.html"
+Content-Disposition: attachment; filename="remittance.html"
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGJvZHk+PHA+UGhhbnRvbVggc3ludGhldGljIHRlc3QgZml4dHVyZTogaGFybWxlc3Mg
+SFRNTCBhdHRhY2htZW50IChyZW1pdHRhbmNlIGFkdmljZSkuPC9wPjwvYm9keT48L2h0bWw+Cg==
+
+--phx-b2-att--

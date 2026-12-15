@@ -1,0 +1,53 @@
+Return-Path: <bounce@bounces.mybank.example>
+Received: from mx1.example.com (mx1.example.com [198.51.100.10])
+	by mailstore.example.com (Postfix) with ESMTPS id 7E4D51C0150
+	for <customer@example.com>; Mon, 14 Dec 2026 08:42:05 +0000 (UTC)
+Authentication-Results: mx1.example.com;
+	spf=pass (mx1.example.com: domain of bounce@bounces.mybank.example designates 203.0.113.20 as permitted sender) smtp.mailfrom=bounce@bounces.mybank.example;
+	dkim=pass header.d=mybank.example header.s=alerts2026 header.b=c3ludGhl;
+	dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mybank.example
+Received-SPF: pass (mx1.example.com: domain of bounce@bounces.mybank.example designates 203.0.113.20 as permitted sender) client-ip=203.0.113.20; envelope-from=bounce@bounces.mybank.example; helo=out-02.mybank.example;
+Received: from out-02.mybank.example (out-02.mybank.example [203.0.113.20])
+	by mx1.example.com (Postfix) with ESMTPS id 2B8C7E0045
+	for <customer@example.com>; Mon, 14 Dec 2026 08:42:02 +0000 (UTC)
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=mybank.example; s=alerts2026;
+	h=from:to:subject:date:message-id:mime-version:content-type;
+	bh=c3ludGhldGljLWJvZHktaGFzaC1waHgtZml4dHVyZS0wMDA0;
+	b=c3ludGhldGljLXNpZ25hdHVyZS1waHgtZml4dHVyZS0wMDA0LWFsZXJ0cw==
+From: "MyBank Security" <alerts@mybank.example>
+To: "Sam Customer" <customer@example.com>
+Subject: URGENT: unusual sign-in detected on your account
+Date: Mon, 14 Dec 2026 08:42:00 +0000
+Message-ID: <phx-fixture-bank-0004@mybank.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="phx-b4-bank"
+
+--phx-b4-bank
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+URGENT: unusual sign-in detected on your account.
+
+We noticed a sign-in from a device we did not recognise on 14 Dec 2026 at 08:41 UTC.
+If this was not you, please verify your identity within 24 hours by signing in at
+https://secure.mybank.example/login or by calling the number on the back of your card.
+
+MyBank will never ask for your password by email or phone.
+
+MyBank Security Team
+
+--phx-b4-bank
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+<html><body>
+<p><strong>URGENT:</strong> unusual sign-in detected on your account.</p>
+<p>We noticed a sign-in from a device we did not recognise on 14 Dec 2026 at 08:41 UTC.</p>
+<p>If this was not you, please verify your identity within 24 hours by signing in at
+<a href="https://secure.mybank.example/login">https://secure.mybank.example/login</a>
+or by calling the number on the back of your card.</p>
+<p>MyBank will never ask for your password by email or phone.</p>
+<p>MyBank Security Team</p>
+</body></html>
+
+--phx-b4-bank--

@@ -1,0 +1,23 @@
+From: broken sender <<no-reply@broken.example.net>
+To: undisclosed-recipients:;
+Subject: =?UTF-8?B?@@@not-valid-base64@@@?=
+Date: not a real date
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="phx-unclosed"
+X-Broken-Header-Without-Value
+Received: garbage hop without from or by ((((( unclosed comment
+
+--phx-unclosed
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Truncated message body with a broken soft break =E2=80=
+Visit http://broken.example.net/path?id=1 for details.
+Contact 198.51.100.250 or 10.1.2.3 for help.
+
+--phx-unclosed
+Content-Type: application/octet-stream; name="data.bin"
+Content-Disposition: attachment; filename="data.bin"
+Content-Transfer-Encoding: base64
+
+@@@ this is not base64 @@@

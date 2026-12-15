@@ -1,0 +1,56 @@
+Return-Path: <bounce@news.example.org>
+Received: from mx1.example.com (mx1.example.com [198.51.100.10])
+	by mailstore.example.com (Postfix) with ESMTPS id 8F5E61C0199
+	for <reader@example.com>; Thu, 10 Dec 2026 07:30:11 +0000 (UTC)
+Authentication-Results: mx1.example.com;
+	spf=pass (mx1.example.com: domain of bounce@news.example.org designates 203.0.113.30 as permitted sender) smtp.mailfrom=bounce@news.example.org;
+	dkim=pass header.d=example.org header.s=news2026 header.b=bmV3c2xl;
+	dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=news.example.org
+Received-SPF: pass (mx1.example.com: domain of bounce@news.example.org designates 203.0.113.30 as permitted sender) client-ip=203.0.113.30; envelope-from=bounce@news.example.org; helo=mta.news.example.org;
+Received: from mta.news.example.org (mta.news.example.org [203.0.113.30])
+	by mx1.example.com (Postfix) with ESMTPS id 4C1D8E0058
+	for <reader@example.com>; Thu, 10 Dec 2026 07:30:08 +0000 (UTC)
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.org; s=news2026;
+	h=from:to:subject:date:message-id:list-unsubscribe;
+	bh=c3ludGhldGljLWJvZHktaGFzaC1waHgtZml4dHVyZS0wMDA1;
+	b=c3ludGhldGljLXNpZ25hdHVyZS1waHgtZml4dHVyZS0wMDA1LW5ld3M=
+From: "Example Weekly" <newsletter@news.example.org>
+To: <reader@example.com>
+Subject: Example Weekly #148: safer passwords and January events
+Date: Thu, 10 Dec 2026 07:30:00 +0000
+Message-ID: <phx-fixture-news-0005@news.example.org>
+List-Id: Example Weekly <weekly.news.example.org>
+List-Unsubscribe: <https://news.example.org/unsubscribe?u=phx-fixture-001>
+List-Unsubscribe-Post: List-Unsubscribe=One-Click
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="phx-b5-news"
+
+--phx-b5-news
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Example Weekly #148
+
+This week: five practical tips for safer passwords, a recap of our community meetup, and the events planned for January.
+
+Read the tips: https://www.example.org/articles/winter-security-tips
+See all events: https://www.example.org/events
+
+You receive this newsletter because you subscribed at example.org.
+Unsubscribe: https://news.example.org/unsubscribe?u=phx-fixture-001
+
+--phx-b5-news
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+<html><body>
+<img src="https://cdn.example.org/img/weekly-header.png" alt="Example Weekly" width="600">
+<h1>Example Weekly #148</h1>
+<p>This week: five practical tips for safer passwords, a recap of our community meetup, and the events planned for January.</p>
+<p><a href="https://www.example.org/articles/winter-security-tips">Read the tips</a></p>
+<p><a href="https://www.example.org/events">See all events</a></p>
+<p style="font-size:12px">You receive this newsletter because you subscribed at example.org.
+<a href="https://news.example.org/unsubscribe?u=phx-fixture-001">Unsubscribe</a></p>
+</body></html>
+
+--phx-b5-news--

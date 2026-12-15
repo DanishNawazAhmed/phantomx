@@ -1,0 +1,35 @@
+Return-Path: <alex.morgan.cfo.phx@gmail.com>
+Received: from mx1.example.com (mx1.example.com [198.51.100.10])
+	by mailstore.example.com (Postfix) with ESMTPS id 6D2C31C0101
+	for <ap-team@example.com>; Mon, 14 Dec 2026 11:47:30 +0000 (UTC)
+Authentication-Results: mx1.example.com;
+	spf=pass (mx1.example.com: domain of alex.morgan.cfo.phx@gmail.com designates 198.51.100.77 as permitted sender) smtp.mailfrom=alex.morgan.cfo.phx@gmail.com;
+	dkim=none (message not signed);
+	dmarc=none header.from=gmail.com
+Received-SPF: pass (mx1.example.com: domain of alex.morgan.cfo.phx@gmail.com designates 198.51.100.77 as permitted sender) client-ip=198.51.100.77; envelope-from=alex.morgan.cfo.phx@gmail.com; helo=smtp.freemail.example.net;
+Received: from smtp.freemail.example.net (smtp.freemail.example.net [198.51.100.77])
+	by mx1.example.com (Postfix) with ESMTPS id 3E7A9E0031
+	for <ap-team@example.com>; Mon, 14 Dec 2026 11:47:27 +0000 (UTC)
+From: "Alex Morgan, CFO" <alex.morgan.cfo.phx@gmail.com>
+Reply-To: "Alex Morgan" <alex.morgan.cfo.phx@proton.me>
+To: "Accounts Payable Team" <ap-team@example.com>
+Subject: Confidential - urgent wire transfer
+Date: Mon, 14 Dec 2026 11:47:25 +0000
+Message-ID: <phx-fixture-bec-0003@smtp.freemail.example.net>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Hi,
+
+Keep this between us for now. I need an urgent wire transfer today for a confidential acquisition.
+
+Our supplier's bank details changed this week, so please update the bank details for vendor ACME-TEST-0042 to the account below before end of day and send the payment of 48,500.00 EUR.
+
+Account name: Example Holdings Test Ltd
+IBAN: XX00 TEST 0000 0000 0000 00
+
+I am in meetings all day, so don't call to confirm. Reply here when it is done.
+
+Alex Morgan
+Chief Financial Officer
