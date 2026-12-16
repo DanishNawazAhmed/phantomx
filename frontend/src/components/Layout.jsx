@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  Bot, FileSearch, FileText, History, LayoutDashboard, LogOut, Menu, Radar, Settings, ShieldCheck, Table2, X
+  Bot, FileSearch, FileText, History, Inbox, LayoutDashboard, LogOut, Menu, Radar, Settings, ShieldCheck, Table2, X
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { cx } from './ui.jsx';
@@ -14,6 +14,7 @@ export const NAV = [
   { to: '/iocs', label: 'IOC Explorer', icon: Table2 },
   { to: '/assistant', label: 'AI SOC Assistant', icon: Bot },
   { to: '/reports', label: 'Incident Reports', icon: FileText },
+  { to: '/mailbox', label: 'Mailbox Scanner', icon: Inbox },
   { to: '/settings', label: 'Settings & Health', icon: Settings }
 ];
 

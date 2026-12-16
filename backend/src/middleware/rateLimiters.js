@@ -47,6 +47,8 @@ export const LIMITS = {
   tiLookup: 20,
   assistant: 30,
   mailboxSync: 10,
+  imapConnect: 10, // Phase 7: each attempt makes a real IMAP login
+  gmailAuthUrl: 20, // Phase 7: each call stores an OAuth state
   general: 300
 };
 

@@ -7,6 +7,7 @@ import { Ioc } from '../models/Ioc.js';
 import { User } from '../models/User.js';
 import { IncidentReport } from '../models/IncidentReport.js';
 import { AssistantMessage } from '../models/AssistantMessage.js';
+import { TriagedMessage } from '../models/TriagedMessage.js';
 import { newIncidentId } from '../utils/incidentId.js';
 import { HttpError, badRequest, notFound } from '../utils/httpError.js';
 import { logger } from '../utils/logger.js';
@@ -66,10 +67,20 @@ export async function createInvestigation(req, res) {
   const body = req.valid.body;
   const input = req.file ? req.file.buffer : body.rawEmail;
   if (input === undefined) throw badRequest('Provide an .eml file or rawEmail', [{ path: 'body.rawEmail', message: 'Required when no file is uploaded' }]);
-  const consent = body.externalLookupConsent;
-  const source = req.file ? 'upload' : 'paste';
-  const userId = req.user.id;
+  const { dto } = await runAndPersistInvestigation({
+    userId: req.user.id,
+    input,
+    consent: body.externalLookupConsent,
+    source: req.file ? 'upload' : 'paste'
+  });
+  res.status(201).json({ investigation: dto });
+}
 
+/**
+ * Shared by POST /investigations and Phase 7 Deep Investigate (mailboxController): run the pipeline
+ * and persist it. Returns `{ doc, dto }`. Throws HttpError 4xx for invalid input, 500 otherwise.
+ */
+export async function runAndPersistInvestigation({ userId, input, consent, source }) {
   const user = await User.findById(userId).lean();
   const settings = user?.settings?.scoring ?? undefined;
 
@@ -91,7 +102,7 @@ export async function createInvestigation(req, res) {
 
   try {
     const iocs = await persistResult(doc, result, userId);
-    res.status(201).json({ investigation: toDto(doc, iocs) });
+    return { doc, dto: toDto(doc, iocs) };
   } catch (err) {
     // A validation or write error after the pipeline must not leave the record stuck in `processing`
     // or half-written. Partial IOCs are removed; the record stays as `failed` for the analyst to see.
@@ -191,21 +202,33 @@ export async function listInvestigations(req, res) {
 
 /** GET /api/investigations/:id (owner only; others get 404). */
 export async function getInvestigation(req, res) {
-  const doc = await Investigation.findOne({ _id: req.valid.params.id, userId: req.user.id });
-  if (!doc) throw notFound('Investigation not found');
-  const iocs = await Ioc.find({ investigationId: doc._id, userId: req.user.id }).sort({ type: 1, createdAt: 1 });
-  res.json({ investigation: toDto(doc, iocs) });
+  const dto = await loadInvestigationDto(req.user.id, req.valid.params.id);
+  if (!dto) throw notFound('Investigation not found');
+  res.json({ investigation: dto });
+}
+
+/** The owner's InvestigationDTO, or null (also used by mailbox Deep Investigate for already-linked rows). */
+export async function loadInvestigationDto(userId, id) {
+  const doc = await Investigation.findOne({ _id: id, userId });
+  if (!doc) return null;
+  const iocs = await Ioc.find({ investigationId: doc._id, userId }).sort({ type: 1, createdAt: 1 });
+  return toDto(doc, iocs);
 }
 
 /**
  * DELETE /api/investigations/:id (owner only). Removes its IOCs, incident reports and assistant
- * messages (Phase 5); mailbox links are cleaned up here when Module L lands (Phase 7).
+ * messages (Phase 5) and unlinks the user's triaged mailbox messages (Phase 7).
  */
 export async function deleteInvestigation(req, res) {
   const { deletedCount } = await Investigation.deleteOne({ _id: req.valid.params.id, userId: req.user.id });
   if (!deletedCount) throw notFound('Investigation not found');
   const owned = { investigationId: req.valid.params.id, userId: req.user.id };
-  await Promise.all([Ioc.deleteMany(owned), IncidentReport.deleteMany(owned), AssistantMessage.deleteMany(owned)]);
+  await Promise.all([
+    Ioc.deleteMany(owned),
+    IncidentReport.deleteMany(owned),
+    AssistantMessage.deleteMany(owned),
+    TriagedMessage.updateMany({ userId: req.user.id, linkedInvestigationId: req.valid.params.id }, { $set: { linkedInvestigationId: null } })
+  ]);
   logger.info('investigation deleted', { userId: req.user.id, investigationId: req.valid.params.id });
   res.status(204).end();
 }

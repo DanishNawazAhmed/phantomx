@@ -17,14 +17,15 @@
 | 3 | Forensics core: parsing + safe preview, SPF/DKIM/DMARC forensics, 25 rules, IOC extraction | ✅ Done, security-reviewed, pushed (`e53cbcc`, `e6b5ddb`) |
 | 4 | Threat intel (VT/URLhaus/AbuseIPDB), Gemini analysis, MITRE mapping, scoring, investigation persistence + CRUD | ✅ Done, security-reviewed by Alan, fixes applied, **pushed** (`c8dda82`, `b45030d`) |
 | 5 | AI SOC Assistant, incident reports (JSON/PDF), feedback, IOC list/export, metrics, settings endpoints | ✅ Done, security-reviewed, pushed (`5a7ef64`) |
-| 6 | Frontend pages 1–10 | ✅ **Done and pushed** (passed Alan's Phase 6 security review, P6-0..P6-4 fixed). Next: owner approval for Phase 7 |
-| 7 | Gmail OAuth + IMAP mailbox integration, two-stage triage, Mailbox Scanner page | ❌ NOT IMPLEMENTED (packages installed, empty `services/mailbox/` folder) |
+| 6 | Frontend pages 1–10 | ✅ **Done and pushed** (passed Alan's Phase 6 security review, P6-0..P6-4 fixed) |
+| 7 | Gmail OAuth + IMAP mailbox integration, two-stage triage, Mailbox Scanner page | ✅ **Done and pushed** (contract `docs/phase7/interfaces.md`). Backend by Alan, page by Gemini. Security reviews: page by Alan (PASS, L1–L3 fixed), backend by Ghost (H1 reverse Gmail linking, M1, M2, L1–L5, then N1, N2, I1, I2 — all fixed and re-verified). Live Gmail test not done yet (needs owner's OAuth client) |
 | 8 | End-to-end verification and bug bash | ❌ Not started |
 | 9 | Deploy to Vercel + Atlas, final README | ❌ Not deployed. `vercel.json` + `api/index.js` exist but no Vercel project has been created for PhantomX |
 
 **Git state at snapshot:**
 ```
-(Phase 6 commit)                                                                    ← origin/main
+(Phase 7 commit)                                                                    ← origin/main
+fbf9a20 Phase 6: frontend pages 1-10 + security review fixes
 5a7ef64 Phase 5: assistant, reports, feedback, IOC export, metrics, settings
 b45030d Phase 4: security review fixes (Alan)
 c8dda82 Phase 4: investigations pipeline, threat intel, Gemini AI, MITRE, scoring
@@ -43,7 +44,7 @@ PhantomX is an **AI-assisted phishing detection, email forensics and threat-inte
 
 Core principle (from `docs/SPEC.md`): **deterministic forensics + real threat intel decide the risk score; Gemini only explains and correlates**. Gemini can move the score by at most ±10 points, can never invent IOCs, and is optional: the app works fully without it.
 
-Inputs: `.eml` upload or pasted raw email (built). Gmail/IMAP mailbox sync is planned (Phase 7).
+Inputs: `.eml` upload or pasted raw email (built). Gmail (read-only OAuth) and IMAP mailbox sync with local-only triage (Phase 7).
 Outputs: a saved Investigation with parsed email, auth results, rule detections, IOCs, TI results, MITRE mappings, a 0–100 risk score with breakdown, and optional AI analysis. Reports, assistant chat, metrics and the UI come in Phases 5–6.
 
 The master specification is `docs/SPEC.md` (196 lines; strict phase gates: **the owner must approve each phase before the next starts**). Approved design decisions are in `docs/phase1/architecture-and-contracts.md` §0.
@@ -173,7 +174,7 @@ PhantomX/
 │  │  │  ├─ scoring/ scoreInvestigation · bands
 │  │  │  ├─ pipeline/ runInvestigation   (orchestrator, no DB writes)
 │  │  │  ├─ reports/   buildReport.js, renderPdf.js (Phase 5)
-│  │  │  └─ mailbox/   (empty — Phase 7)
+│  │  │  └─ mailbox/   crypto, gmailConnector, imapConnector, hostGuard, triage, byteBudget (Phase 7)
 │  │  ├─ utils/ asyncHandler · httpError · logger (secret redaction) · incidentId
 │  │  └─ validators/ auth · investigations · threatIntel
 │  └─ tests/
@@ -242,10 +243,19 @@ Contract: `docs/phase6/interfaces.md`. React 18 + React Router 6 + Tailwind v4 +
 | Phase 6 security review | Alan | done (P6-0..P6-4, tests/security/phase6.security.test.js, frontend tests/lib/phase6.security.test.jsx) |
 | Contract docs aligned to code (metrics definitions, IOC export envelope, report DTO, ignored query strings) | Carl | committed with Phase 6 |
 
+### 5.2c Phase 7 — done
+
+| Item | Owner | Status |
+|---|---|---|
+| Mailbox backend: AES-256-GCM crypto, MailboxConnection / TriagedMessage / OAuthState / PendingGmailGrant models, Gmail OAuth (read-only, PKCE, confirm step), IMAP connector + SSRF host guard, Stage-1 local triage sync, Stage-2 Deep Investigate, disconnect, DELETE cascade | Alan | built + mocked tests |
+| Mailbox Scanner page (page 11) incl. Gmail confirm card, deferred rows, failed-fetch warning | Gemini | built + tests |
+| Route `/mailbox`, nav entry, `api.*` mailbox methods, contract `docs/phase7/interfaces.md` | Rex | done |
+| Security review: Gemini page (Alan) | Alan | PASS, L1–L3 + I1 fixed |
+| Security review: backend (Ghost) | Ghost | H1, M1, M2, L1–L5 fixed and re-verified CLOSED; follow-ups N1 (no revoke of a live connection's grant on cancel/expiry/mismatch), N2 (revoke on failed confirm → 502), I1, I2 fixed by Alan |
+| Live Gmail test | Owner + Rex | not done (needs the owner's Google OAuth client in the vault) |
+
 ### 5.3 Not yet implemented
-- **Mailbox Scanner page (Phase 7, page 11).** `SystemStatus.jsx` (Phase 2) is kept but no longer routed.
-- **Mailbox integration (Phase 7):** `MailboxConnection`, `TriagedMessage`, `OAuthState` models; AES-256-GCM crypto util; Gmail OAuth connector; IMAP connector; `/api/mailbox/*` routes; Mailbox Scanner page. See §8.
-- **DELETE cascade to TriagedMessage** (Phase 7).
+- `SystemStatus.jsx` (Phase 2) is kept but no longer routed.
 - **Deployment (Phase 9):** Vercel project, Atlas cluster, env vars, Google OAuth production redirect URI.
 - **JWT revocation** (`tokenVersion`): mentioned in threat model R3, not built; there's no password-change endpoint either.
 - **Live tests against real providers:** never run (no keys yet). All TI/Gemini behaviour is verified with mocks only.
@@ -348,7 +358,7 @@ export const requireAuth = asyncHandler(async (req, _res, next) => {
 ```
 - Planned frontend token storage (approved decision D1 in threat model): memory + `sessionStorage`, 2 h expiry.
 
-### 8.2 Gmail OAuth — **NOT IMPLEMENTED (Phase 7)**. Approved design:
+### 8.2 Gmail OAuth — **built in Phase 7** (mocked tests only; no live Google test yet). Original design below; the final flow adds PKCE and a confirm step, see `docs/phase7/interfaces.md` §2b:
 - Google Cloud: OAuth client (Web application), **Testing mode**, owner's Gmail added as test user, Gmail API enabled, scope **only** `https://www.googleapis.com/auth/gmail.readonly`.
 - Redirect URIs (must match exactly): local `http://localhost:5000/api/mailbox/gmail/callback`; production `https://<project>.vercel.app/api/mailbox/gmail/callback` (add after the Vercel project exists).
 - Credentials (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) are **not in the project yet**; the owner will add them via the OpenBot vault / Vercel env vars. `features.gmailOAuth` is true only when client id + secret + redirect URI + `MAILBOX_ENCRYPTION_KEY` are all set; otherwise mailbox endpoints must answer `503 UNCONFIGURED` (never crash startup).
@@ -481,7 +491,7 @@ Consent false → `completed`, AI `skipped_no_consent`. Consent true without key
 8. **No real-provider testing yet** — behaviour against live VT/URLhaus/AbuseIPDB/Gemini is unverified (mocks only).
 9. **`recentRateLimited`** in `/api/threat-intel/status` is per serverless instance (memory), so it may be inaccurate on Vercel.
 10. **JWT can't be revoked** before its 2 h expiry (no `tokenVersion`); no password-change/reset flow.
-11. **Planned cascade gap:** DELETE investigation doesn't yet unlink TriagedMessage (Phase 7; model not built).
+11. **Cascade:** DELETE investigation now unlinks TriagedMessage (Phase 7).
 12. Gemini model deprecation facts came from teammate Carl's check of Google docs; re-verify `gemini-3.8-flash` availability when the key is added.
 
 ---
@@ -543,8 +553,9 @@ To enable real integrations, put keys in `backend/.env` locally (git-ignored) fo
 ## 14. Testing
 
 ### 14.1 Completed (actually executed)
-- Backend: **51 test files, 874 passed, 1 skipped, 0 failed** on 2026-12-16 (Phase 6 tree).
-- Frontend: **14 test files, 67 passed** (page tests for all 10 pages, sanitizer, defang, Phase 6 security suite); `npm run build` OK.
+- Backend: **57 test files, 1050 passed, 1 skipped, 0 failed** on 2026-12-17 (Phase 7 tree), incl. mailbox crypto (round-trip, tamper, wrong AAD), OAuth state CSRF + PKCE + confirm step (cross-user 404 + revoke rules), IMAP SSRF host guard (IPv4/IPv6 special ranges, DNS rebinding via resolved-IP dial), size limits and byte budget, sync isolation (zero TI/Gemini/fetch calls), idempotent re-sync, reconnect upsert, IDOR, unconfigured 503, delete cascade.
+- Frontend: **15 test files, 96 passed** (page tests for all 11 pages, sanitizer, defang, Phase 6 security suite); `npm run build` OK.
+- Live Phase 7 smoke (dev server, no Google keys): `/mailbox/status` 200 with `configured` false, other mailbox routes 503 `UNCONFIGURED`, `DELETE /mailbox` 204, callback 302 `?error=unconfigured`, Mailbox Scanner page shows the unconfigured card, privacy notice and the `invalid_state` notice with no links.
 - Live Phase 6 smoke test (dev servers, in-memory Mongo, fake data, no keys): register → paste email → safe preview → full analysis → all 8 detail tabs → sandboxed HTML preview (no href/script/remote content) → Threat Intel, IOC Explorer, Assistant, Reports (generate + preview), Settings, Dashboard; no errors, no live external links except MITRE references.
 - Phase 5 coverage: assistant (mocked Gemini, consent gate, redaction, verifyIocs, caps), reports (buildReport defanging, PDF render, upsert race, filenames), metrics, settings bounds, feedback (owner 200 / other user 404 / 401 / bad label, extra field, oversize notes, operator → 400), IOC list/export (scoping, filters, CSV injection, evidence defanging, 5000 cap, export limiter), delete cascade, persist-failure handling, no `cached` in DTO, daily TI quota (atomic concurrency, UTC rollover, fail-closed).
 - Live Phase 5 smoke test (dev server, in-memory Mongo, no keys): feedback, IOC list + CSV/JSON export (0 live links), metrics, settings, assistant (unavailable turns as designed), report create/regenerate/list/PDF (`%PDF-`)/JSON, cross-user 404 everywhere, delete → report + chat 404, no token → 401.
@@ -552,18 +563,17 @@ To enable real integrations, put keys in `backend/.env` locally (git-ignored) fo
 - Live manual run (dev server, in-memory Mongo, no keys): all 8 fixtures × consent false/true → 201 with expected scores, statuses and MITRE; list/get/threat-intel/status endpoints OK; no token → 401; no `userId` in responses.
 
 ### 14.2 Still required
-- Mailbox Scanner page tests (triage states).
-- Mailbox tests: AES-256-GCM round-trip, mocked `googleapis` and `imapflow` raw ingestion, `invalid_grant` → reconnect, **sync makes zero TI/Gemini calls**, OAuth state CSRF, IMAP SSRF guard.
+- Live Gmail test with the owner's own OAuth client (Testing mode, read-only scope), incl. confirming Google's revoke scope (N1 note).
 - Live tests with real free-tier keys (VT, URLhaus, AbuseIPDB, Gemini) on synthetic fixtures only.
 - `npm run build`, Vercel preview deploy smoke test (cold start, 4 MB cap, Mongo rate limit store, CSP doesn't break the SPA), mobile layout check.
-- Phase 8 bug bash + Alan security reviews for Phases 5–7.
+- Phase 8 bug bash.
 
 ---
 
 ## 15. The exact next development task
 
-1. Report Phase 6 to the owner → **ask approval for Phase 7** (mailbox).
-2. Phase 7 first task (after approval): Alan builds the crypto util + OAuthState/MailboxConnection/TriagedMessage models and the Gmail OAuth + IMAP connectors with mocked tests; Gemini builds the Mailbox Scanner page (page 11). Needs the owner's Google OAuth client in the OpenBot vault for live testing only.
+1. Report Phase 7 to the owner → **ask approval for Phase 8** (hardening + QA: full builds/tests, mobile layout check, strict empty query schemas, stuck-`processing` sweep, security bug bash, live provider tests once keys are in the vault).
+2. Live Gmail testing needs the owner's Google OAuth client in the OpenBot vault (placeholders only: `GOOGLE_CLIENT_ID=<your-client-id>`, `GOOGLE_CLIENT_SECRET=<your-client-secret>`, `GOOGLE_REDIRECT_URI=<callback-url>`, `MAILBOX_ENCRYPTION_KEY=<64-hex>`).
 
 ---
 
@@ -571,12 +581,11 @@ To enable real integrations, put keys in `backend/.env` locally (git-ignored) fo
 
 | Priority | Task | Owner (planned) | Depends on |
 |---|---|---|---|
-| P0 | Owner approval for Phase 7 | Owner | — |
+| P0 | Owner approval for Phase 8 | Owner | — |
 | P1 | Fix stuck-`processing` risk (sweep/mark failed) | Rex/Fade | — |
 | P3 | Owner adds free keys via OpenBot vault (Atlas URI, Gemini, VT, URLhaus, AbuseIPDB, JWT secret, encryption key) → live real-provider test on synthetic fixtures | Owner + Rex | `docs/setup/api-keys.md` |
-| P3 | Phase 7 mailbox backend: crypto util, OAuthState/MailboxConnection/TriagedMessage, Gmail OAuth + IMAP connectors, sync/investigate/disconnect routes, mocked tests | Alan | Owner's Google OAuth client (vault) |
-| P3 | Phase 7 Mailbox Scanner page | Gemini agent | mailbox backend |
-| P4 | Phase 8: full builds/tests, synthetic samples, mailbox flow, security bug bash (IDOR, injection, XSS) | Alan (security) + Mark (QA) | Phases 5–7 |
+| P3 | Live Gmail test of Phase 7 (read-only scope, Testing mode) | Owner + Rex | Owner's Google OAuth client (vault) |
+| P4 | Phase 8: full builds/tests, synthetic samples, mailbox flow, mobile check, strict empty query schemas, security bug bash (IDOR, injection, XSS) | Alan (security) + Mark (QA) | owner approval |
 | P5 | Phase 9: create Vercel project (Node 22, env vars, `MAX_EML_BYTES=4194304`), Atlas M0 + least-privilege user, add production Gmail redirect URI, deploy, smoke test, final README with diagram/API docs/Gmail Testing-mode setup/limitations | Rex | owner approval + keys |
 | Later | React Router v7 upgrade; JWT `tokenVersion`; DKIM cryptographic verification; field-level encryption of bodies | — | — |
 

@@ -15,6 +15,7 @@ const IocExplorer = lazy(() => import('./pages/IocExplorer.jsx'));
 const Assistant = lazy(() => import('./pages/Assistant.jsx'));
 const Reports = lazy(() => import('./pages/Reports.jsx'));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
+const MailboxScanner = lazy(() => import('./pages/MailboxScanner.jsx'));
 
 export function AppRoutes() {
   return (
@@ -32,6 +33,7 @@ export function AppRoutes() {
         <Route path="assistant" element={<Assistant />} />
         <Route path="reports" element={<Reports />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="mailbox" element={<MailboxScanner />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -146,5 +146,19 @@ export const api = {
   integrations: (opts) => apiFetch('/settings/integrations', opts),
   scoringSettings: (opts) => apiFetch('/settings/scoring', opts),
   updateScoring: (body) => apiFetch('/settings/scoring', { method: 'PUT', body }),
-  updatePreferences: (body) => apiFetch('/settings/preferences', { method: 'PUT', body })
+  updatePreferences: (body) => apiFetch('/settings/preferences', { method: 'PUT', body }),
+
+  // Mailbox (Phase 7, docs/phase7/interfaces.md). Credentials go only to POST /mailbox/imap/connect and are never returned.
+  mailboxStatus: (opts) => apiFetch('/mailbox/status', opts),
+  gmailAuthUrl: () => apiFetch('/mailbox/gmail/auth-url'),
+  connectImap: (body) => apiFetch('/mailbox/imap/connect', { method: 'POST', body }),
+  disconnectMailbox: () => apiFetch('/mailbox', { method: 'DELETE' }),
+  syncMailbox: (body) => apiFetch('/mailbox/sync', { method: 'POST', body }),
+  listTriaged: (params, opts) => apiFetch(`/mailbox/messages${qs(params)}`, opts),
+  investigateTriaged: (externalId, body) =>
+    apiFetch(`/mailbox/messages/${enc(externalId)}/investigate`, { method: 'POST', body }),
+  // Gmail confirm step (H1 fix): the OAuth callback only parks the grant; the signed-in user must confirm it.
+  previewGmailGrant: (pendingId) => apiFetch('/mailbox/gmail/pending', { method: 'POST', body: { pendingId } }),
+  confirmGmailGrant: (pendingId) => apiFetch('/mailbox/gmail/confirm', { method: 'POST', body: { pendingId } }),
+  discardGmailGrant: (pendingId) => apiFetch('/mailbox/gmail/discard', { method: 'POST', body: { pendingId } })
 };

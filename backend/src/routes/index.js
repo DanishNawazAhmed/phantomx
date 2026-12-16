@@ -8,6 +8,7 @@ import { metricsRouter } from './metrics.js';
 import { settingsRouter } from './settings.js';
 import { assistantRouter } from './assistant.js';
 import { reportsRouter } from './reports.js';
+import { mailboxRouter } from './mailbox.js';
 import { makeLimiter } from '../middleware/rateLimiters.js';
 
 export function apiRouter() {
@@ -22,5 +23,6 @@ export function apiRouter() {
   r.use('/settings', settingsRouter());
   r.use('/assistant', assistantRouter());
   r.use('/reports', reportsRouter());
+  r.use('/mailbox', mailboxRouter()); // Phase 7, Module L
   return r;
 }
