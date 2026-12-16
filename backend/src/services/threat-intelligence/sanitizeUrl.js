@@ -60,6 +60,24 @@ export function paramRemovalKind(name) {
   return null;
 }
 
+// An email address anywhere in a value or path: phishing kits pre-fill the victim's
+// address under any name (?e=, ?q=, ?to=, /victim@corp.com/), not only "email".
+const EMAIL_LIKE_RE = /[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,10}/;
+const BASE64_VALUE_RE = /^[A-Za-z0-9+/_-]{8,1024}={0,2}$/;
+
+/** True when a raw query value carries an email address, plain, percent-encoded or base64. */
+export function valueHasEmail(rawValue) {
+  const v = decodeName(String(rawValue ?? '').slice(0, 2048));
+  if (EMAIL_LIKE_RE.test(v)) return true;
+  const raw = String(rawValue ?? '');
+  if (!BASE64_VALUE_RE.test(raw)) return false;
+  try {
+    return EMAIL_LIKE_RE.test(Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('latin1'));
+  } catch {
+    return false;
+  }
+}
+
 function hasOpaqueTokenSegment(pathname) {
   if (JWT_RE.test(pathname)) return true;
   return pathname.split('/').some((seg) => OPAQUE_SEGMENT_RE.test(seg) && /\d/.test(seg) && /[A-Za-z]/.test(seg));
@@ -101,8 +119,9 @@ export function sanitizeUrl(raw) {
   const query = u.search.startsWith('?') ? u.search.slice(1) : u.search;
   for (const pair of query.split('&')) {
     if (!pair) continue;
-    const rawName = pair.split('=')[0];
-    const kind = paramRemovalKind(rawName);
+    const eq = pair.indexOf('=');
+    const rawName = eq === -1 ? pair : pair.slice(0, eq);
+    const kind = paramRemovalKind(rawName) ?? (eq !== -1 && valueHasEmail(pair.slice(eq + 1)) ? 'personal' : null);
     if (kind) {
       const name = decodeName(rawName).slice(0, 64);
       removedParams.push(name);
@@ -119,6 +138,7 @@ export function sanitizeUrl(raw) {
   if (removedDomainOnlyParam) domainOnlyReason = 'reset_or_auth_parameter';
   else if (AUTH_PATH_RE.test(path)) domainOnlyReason = 'reset_or_auth_path';
   else if (hasOpaqueTokenSegment(u.pathname)) domainOnlyReason = 'token_in_path';
+  else if (EMAIL_LIKE_RE.test(path) || path.split('/').some((seg) => valueHasEmail(seg))) domainOnlyReason = 'personal_data_in_path';
 
   const domainOnly = domainOnlyReason !== null;
   return {

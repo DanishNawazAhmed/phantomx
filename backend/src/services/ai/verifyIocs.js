@@ -46,13 +46,17 @@ const FILE_EXTENSIONS = new Set([
   'csv', 'json', 'xml', 'img', 'dll', 'jar', 'py', 'sh', 'md', 'svg', 'one', 'hta', 'wsf', 'rtf', 'tmp', 'log'
 ]);
 
-const TRAILING = /[.,;:!?'")\]}>]+$/;
+const TRAILING_CHARS = new Set([...'.,;:!?\'")]}>']);
+const DEFANG_SUFFIXES = ['[.]', '(.)', '[dot]', '(dot)', '[@]'];
 
+/** Strips trailing punctuation, but keeps a defanged "[.]" / "(.)" intact. Linear in the token length. */
 function trimTrailing(token) {
-  let t = token;
-  // Strip trailing punctuation, but keep a defanged "[.]" / "(.)" intact.
-  while (TRAILING.test(t) && !/(?:\[\.\]|\(\.\)|\[dot\]|\(dot\)|\[@\])$/i.test(t)) t = t.slice(0, -1);
-  return t;
+  let end = token.length;
+  while (end > 0 && TRAILING_CHARS.has(token[end - 1])
+    && !DEFANG_SUFFIXES.some((s) => end >= s.length && token.slice(end - s.length, end).toLowerCase() === s)) {
+    end -= 1;
+  }
+  return token.slice(0, end);
 }
 
 const lower = (s) => String(s ?? '').trim().toLowerCase();

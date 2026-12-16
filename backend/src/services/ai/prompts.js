@@ -27,10 +27,21 @@ const ATTACHMENT_LIMIT = 20;
 const HOP_LIMIT = 10;
 const LIST_LIMIT = 40;
 
-// Zero-width, bidi controls, word joiners, BOM, soft hyphen, Mongolian vowel separator.
-const INVISIBLE = /[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
-// Delimiter names with optional separators (bounded, linear). Case-insensitive.
-const DELIMITER_NAME = /UNTRUSTED[\s_\-.]{0,3}EMAIL[\s_\-.]{0,3}DATA|DETERMINISTIC[\s_\-.]{0,3}EVIDENCE/gi;
+// Zero-width, bidi controls, word joiners, BOM, soft hyphen, Mongolian vowel separator, combining
+// grapheme joiner, variation selectors, and Unicode tag characters (invisible "ASCII smuggling" text).
+const INVISIBLE = /[\u00AD\u034F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFE00-\uFE0F\uFEFF\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
+// Delimiter names with any short run of separators (bounded, linear). Case-insensitive.
+const DELIMITER_NAME = /UNTRUSTED[^A-Za-z0-9]{0,8}EMAIL[^A-Za-z0-9]{0,8}DATA|DETERMINISTIC[^A-Za-z0-9]{0,8}EVIDENCE/gi;
+// An email address in a URL value or path (victim address pre-filled by a phishing kit).
+const EMAIL_LIKE = /[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,10}/;
+const BASE64_VALUE = /^[A-Za-z0-9+/_-]{8,1024}={0,2}$/;
+
+function hasEmail(value) {
+  const v = String(value ?? '').slice(0, 2048);
+  if (EMAIL_LIKE.test(v)) return true;
+  if (!BASE64_VALUE.test(v)) return false;
+  return EMAIL_LIKE.test(Buffer.from(v.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('latin1'));
+}
 const BODY_URL = /\bhttps?:\/\/[^\s<>"'\x60]{1,2048}/gi;
 const SENSITIVE_PARAM = /token|code|auth|key|session|sess|sid|reset|pass|pwd|secret|sig|otp|ticket|email|mail|user|login|account|id$/i;
 
@@ -56,7 +67,16 @@ export function redactUrl(href) {
   }
   if (u.password) u.password = 'redacted';
   for (const key of [...new Set(u.searchParams.keys())]) {
-    if (SENSITIVE_PARAM.test(key)) u.searchParams.set(key, 'redacted');
+    if (SENSITIVE_PARAM.test(key) || u.searchParams.getAll(key).some(hasEmail)) u.searchParams.set(key, 'redacted');
+  }
+  let path = u.pathname;
+  try { path = decodeURIComponent(path); } catch { /* keep encoded */ }
+  if (EMAIL_LIKE.test(path) || u.pathname.split('/').some(hasEmail)) {
+    u.pathname = u.pathname.split('/').map((seg) => {
+      let d = seg;
+      try { d = decodeURIComponent(seg); } catch { /* keep */ }
+      return EMAIL_LIKE.test(d) || hasEmail(seg) ? 'redacted' : seg;
+    }).join('/');
   }
   u.hash = '';
   return u.toString();
@@ -66,18 +86,32 @@ function escapeRegex(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Replaces each recipient address (case-insensitive) with [recipient]. */
+/** Plain, percent-encoded and base64 / base64url forms of one recipient value. */
+function recipientForms(value) {
+  const b64 = Buffer.from(value, 'utf8').toString('base64').replace(/=+$/, '');
+  const forms = [value, encodeURIComponent(value), b64, b64.replace(/\+/g, '-').replace(/\//g, '_')];
+  return [...new Set(forms.filter((f) => f.length >= 4))];
+}
+
+/** Replaces each recipient address or display name (case-insensitive, also encoded) with [recipient]. */
 function redactRecipients(text, recipients) {
   let out = text;
-  for (const address of recipients) {
-    out = out.replace(new RegExp(escapeRegex(address), 'gi'), RECIPIENT_REDACTED);
+  for (const value of recipients) {
+    for (const form of recipientForms(value)) {
+      // base64 is case-sensitive; addresses and names are not.
+      const flags = form === value || form === encodeURIComponent(value) ? 'gi' : 'g';
+      out = out.replace(new RegExp(escapeRegex(form), flags), RECIPIENT_REDACTED);
+    }
   }
   return out;
 }
 
 function recipientsOf(parsed) {
   const lists = [parsed?.to, parsed?.cc].filter(Array.isArray).flat();
-  return [...new Set(lists.map((r) => String(r?.address ?? '').trim().toLowerCase()).filter((a) => a.includes('@')))].slice(0, 50);
+  const addresses = lists.map((r) => String(r?.address ?? '').trim().toLowerCase()).filter((a) => a.includes('@'));
+  // Display names too ("Dear Alice Smith"); very short names are skipped to avoid redacting ordinary words.
+  const names = lists.map((r) => String(r?.name ?? '').replace(/["']/g, '').trim().toLowerCase()).filter((n) => n.length >= 4 && n.length <= 100);
+  return [...new Set([...addresses, ...names])].slice(0, 50);
 }
 
 function stripTags(html) {
