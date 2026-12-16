@@ -29,7 +29,7 @@ const LIST_LIMIT = 40;
 
 // Zero-width, bidi controls, word joiners, BOM, soft hyphen, Mongolian vowel separator, combining
 // grapheme joiner, variation selectors, and Unicode tag characters (invisible "ASCII smuggling" text).
-const INVISIBLE = /[\u00AD\u034F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFE00-\uFE0F\uFEFF\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
+export const INVISIBLE = /[\u00AD\u034F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFE00-\uFE0F\uFEFF\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
 // Delimiter names with any short run of separators (bounded, linear). Case-insensitive.
 const DELIMITER_NAME = /UNTRUSTED[^A-Za-z0-9]{0,8}EMAIL[^A-Za-z0-9]{0,8}DATA|DETERMINISTIC[^A-Za-z0-9]{0,8}EVIDENCE/gi;
 // An email address in a URL value or path (victim address pre-filled by a phishing kit).

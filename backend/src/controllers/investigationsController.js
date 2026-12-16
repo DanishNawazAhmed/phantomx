@@ -37,7 +37,11 @@ function toDto(doc, iocs) {
   const out = doc.toJSON();
   delete out.userId;
   // The TI cache is global: `cached` would tell a user that someone else checked the indicator recently.
-  if (Array.isArray(out.threatIntel)) out.threatIntel = out.threatIntel.map(({ cached, ...rest }) => rest); // eslint-disable-line no-unused-vars
+  // Records stored before P6-1 may still carry the cache entry's checkedAt (another user's lookup time):
+  // for cache hits show the investigation's own creation time instead.
+  if (Array.isArray(out.threatIntel)) {
+    out.threatIntel = out.threatIntel.map(({ cached, ...rest }) => (cached === true ? { ...rest, checkedAt: out.createdAt ?? null } : rest));
+  }
   out.iocs = iocs.map((i) => {
     const j = i.toJSON();
     delete j.userId;

@@ -65,7 +65,10 @@ async function runProvider(provider, candidates, { budget, signal, timeoutMs, ti
     return candidates.slice(0, budget).map((c) => makeRecord(provider.name, c.indicator, c.indicatorType, 'unconfigured'));
   }
   const cached = await Promise.all(candidates.map((c) => getCached(provider.name, c.indicatorType, c.indicator)));
-  const slots = candidates.map((c, i) => ({ c, record: cached[i] }));
+  // The cache is shared by all users: a hit's original checkedAt is another user's lookup time.
+  // The investigation stores the time it got the answer instead (Phase 6 review P6-1).
+  const answeredAt = new Date();
+  const slots = candidates.map((c, i) => ({ c, record: cached[i] ? { ...cached[i], checkedAt: answeredAt } : null }));
   const misses = [];
   for (const slot of slots) {
     if (slot.record) continue;

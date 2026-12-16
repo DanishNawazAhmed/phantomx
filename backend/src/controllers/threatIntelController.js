@@ -32,8 +32,15 @@ export async function listThreatIntel(req, res) {
 
   const [out] = await Investigation.aggregate([
     { $match: { userId, 'threatIntel.0': { $exists: true } } },
-    { $project: { threatIntel: 1 } },
+    { $project: { threatIntel: 1, createdAt: 1 } },
     { $unwind: '$threatIntel' },
+    // Cache hits stored before P6-1 carry the shared cache's checkedAt (another user's lookup time):
+    // use the investigation's own creation time for them.
+    {
+      $set: {
+        'threatIntel.checkedAt': { $cond: [{ $eq: ['$threatIntel.cached', true] }, '$createdAt', '$threatIntel.checkedAt'] }
+      }
+    },
     ...(Object.keys(recordMatch).length ? [{ $match: recordMatch }] : []),
     { $sort: { 'threatIntel.checkedAt': -1 } },
     {

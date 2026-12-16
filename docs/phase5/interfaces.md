@@ -10,7 +10,7 @@ Read first: `docs/SPEC.md` Modules I, J, K, F (settings) and Page 10; `docs/phas
 |---|---|---|
 | Mark | I AI SOC Assistant | `backend/src/models/AssistantMessage.js`, `backend/src/services/ai/assistant.js`, `backend/src/{controllers/assistantController,routes/assistant,validators/assistant}.js`, tests `tests/unit/assistant/**`, `tests/integration/assistant.test.js` |
 | Mark | J Incident reports | `backend/src/models/IncidentReport.js`, `backend/src/services/reports/{buildReport,renderPdf}.js`, `backend/src/{controllers/reportsController,routes/reports,validators/reports}.js`, tests `tests/unit/reports/**`, `tests/integration/reports.test.js` |
-| Fade | K metrics + F settings | `backend/src/services/metrics/dashboardMetrics.js`, `backend/src/services/scoring/settingsBounds.js`, `backend/src/{controllers/metricsController,routes/metrics,validators/metrics}.js`, `backend/src/{controllers/settingsController,routes/settings,validators/settings}.js`, tests `tests/unit/metrics/**`, `tests/integration/{metrics,settings}.test.js` |
+| Fade | K metrics + F settings | `backend/src/services/metrics/computeMetrics.js` (pure maths; the MongoDB aggregation lives in `controllers/metricsController.js`), `backend/src/services/scoring/settingsBounds.js`, `backend/src/{controllers/metricsController,routes/metrics,validators/metrics}.js`, `backend/src/{controllers/settingsController,routes/settings,validators/settings}.js`, tests `tests/unit/metrics/**`, `tests/integration/{metrics,settings}.test.js` |
 | Rex | feedback, IOCs, cascade, wiring | `PUT /api/investigations/:id/feedback` (investigations controller/route/validator), `backend/src/{controllers/iocsController,routes/iocs,validators/iocs}.js`, DELETE cascade, `routes/index.js` mounts, README, integration tests for these |
 | Alan | review | Phase 5 security review after merge |
 
@@ -71,10 +71,13 @@ Routes (`/api/reports`, all `requireAuth`):
 ## Fade — Module K: metrics, and settings
 
 ```js
-// services/metrics/dashboardMetrics.js
-dashboardMetrics({ userId, days = 30, now = new Date() }) → Promise<DashboardMetrics>
+// services/metrics/computeMetrics.js (pure; metricsController.js runs the owner-scoped $facet aggregation and calls these)
+computeTotals(cells: [{ riskLevel, label, count }]) → { totals, precision, detectionRate }
+riskDistribution(counts: [{ riskLevel, count }]) → [{ riskLevel, count }]   // all 4 levels, zero-filled
+dailySeries(counts: [{ date, count }], days, now = new Date()) → [{ date, count }]   // UTC, zero-filled
+windowStart(days, now = new Date()) → Date   // midnight UTC, days - 1 days ago
 ```
-`GET /api/metrics/dashboard?days=1..365` (default 30) → `200 { totals: { analyzed, confirmedPhishing, legitimate, falsePositives, falseNegatives, needsInvestigation }, precision, detectionRate, averageRiskScore, riskDistribution: [{ riskLevel, count }], dailyCounts: [{ date: 'YYYY-MM-DD', count }], recentInvestigations: [InvestigationSummary × 5], recentIocs: [Ioc × 8] }`. Definitions exactly as architecture §4.7 (precision/detectionRate `null` when no labelled data; no ML retraining claimed). Owner-scoped aggregation (`$match: { userId: new ObjectId(req.user.id) }`); only `status` completed/partial count as analysed. Dates in UTC.
+`GET /api/metrics/dashboard?days=1..365` (default 30) → `200 { days, totals: { analyzed, confirmedPhishing, legitimate, falsePositives, falseNegatives, needsInvestigation }, precision, detectionRate, averageRiskScore, riskDistribution: [{ riskLevel, count }], dailyCounts: [{ date: 'YYYY-MM-DD', count }], recentInvestigations: [InvestigationSummary × 5], recentIocs: [Ioc × 8, no raw value; frontend shows defangedValue] }`. Definitions exactly as architecture §4.7 (precision/detectionRate `null` when no labelled data; no ML retraining claimed). Owner-scoped aggregation (`$match: { userId: new ObjectId(req.user.id) }`); only `status` completed/partial count as analysed. Dates in UTC.
 
 Settings (`/api/settings`, all `requireAuth`):
 | Method | Path | Body | Response |

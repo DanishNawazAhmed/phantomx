@@ -3,7 +3,7 @@
 **AI-powered phishing detection, email forensics & threat intelligence platform** for Tier 1/Tier 2 SOC workflows.
 Deterministic forensics, email-authentication analysis and real threat-intel lookups drive the verdict; Google Gemini only explains and correlates evidence and can never override the deterministic risk score.
 
-> Status: **Phase 5 of 9 complete (backend only).** Done: email parsing and safe preview, SPF/DKIM/DMARC header forensics, 25 deterministic detection rules, IOC extraction, saved investigations, threat intel (VirusTotal, URLhaus, AbuseIPDB, consent-gated), Gemini analysis (consent-gated), MITRE mapping, risk scoring, analyst feedback, IOC list/export, dashboard metrics, settings, the AI SOC assistant chat and PDF/JSON incident reports. Still to come: the frontend pages (Phase 6), the Gmail mailbox (Phase 7), hardening (Phase 8) and deployment (Phase 9).
+> Status: **Phase 6 of 9 complete.** Done: the web app (login, dashboard, email analysis with safe preview, investigation results, history, threat intelligence, IOC explorer, AI assistant, incident reports, settings) on top of email parsing and safe preview, SPF/DKIM/DMARC header forensics, 25 deterministic detection rules, IOC extraction, saved investigations, threat intel (VirusTotal, URLhaus, AbuseIPDB, consent-gated), Gemini analysis (consent-gated), MITRE mapping, risk scoring, analyst feedback, IOC list/export, dashboard metrics, settings, the AI SOC assistant chat and PDF/JSON incident reports. Still to come: the Gmail mailbox and Mailbox Scanner page (Phase 7), hardening (Phase 8) and deployment (Phase 9).
 > Full specification: [`docs/SPEC.md`](docs/SPEC.md) · Approved design: [`docs/phase1/`](docs/phase1/)
 
 ## Stack

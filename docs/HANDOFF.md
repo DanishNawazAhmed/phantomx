@@ -16,20 +16,22 @@
 | 2 | Scaffolding, env validation, DB, `/api/health`, auth (register/login/me), Vercel skeleton | ✅ Done, pushed (commit `434622c`) |
 | 3 | Forensics core: parsing + safe preview, SPF/DKIM/DMARC forensics, 25 rules, IOC extraction | ✅ Done, security-reviewed, pushed (`e53cbcc`, `e6b5ddb`) |
 | 4 | Threat intel (VT/URLhaus/AbuseIPDB), Gemini analysis, MITRE mapping, scoring, investigation persistence + CRUD | ✅ Done, security-reviewed by Alan, fixes applied, **pushed** (`c8dda82`, `b45030d`) |
-| 5 | AI SOC Assistant, incident reports (JSON/PDF), feedback, IOC list/export, metrics, settings endpoints | ✅ **Done and pushed** (passed Alan's Phase 5 security review). Next: owner approval for Phase 6 |
-| 6 | Frontend pages 1–10 | ❌ NOT IMPLEMENTED (frontend is only a Phase 2 "System Status" page) |
+| 5 | AI SOC Assistant, incident reports (JSON/PDF), feedback, IOC list/export, metrics, settings endpoints | ✅ Done, security-reviewed, pushed (`5a7ef64`) |
+| 6 | Frontend pages 1–10 | ✅ **Done and pushed** (passed Alan's Phase 6 security review, P6-0..P6-4 fixed). Next: owner approval for Phase 7 |
 | 7 | Gmail OAuth + IMAP mailbox integration, two-stage triage, Mailbox Scanner page | ❌ NOT IMPLEMENTED (packages installed, empty `services/mailbox/` folder) |
 | 8 | End-to-end verification and bug bash | ❌ Not started |
 | 9 | Deploy to Vercel + Atlas, final README | ❌ Not deployed. `vercel.json` + `api/index.js` exist but no Vercel project has been created for PhantomX |
 
 **Git state at snapshot:**
 ```
-b45030d Phase 4: security review fixes (Alan)                                       ← origin/main
+(Phase 6 commit)                                                                    ← origin/main
+5a7ef64 Phase 5: assistant, reports, feedback, IOC export, metrics, settings
+b45030d Phase 4: security review fixes (Alan)
 c8dda82 Phase 4: investigations pipeline, threat intel, Gemini AI, MITRE, scoring
 e6b5ddb Phase 3: security review fixes (Alan) + owner fixes
 e53cbcc Phase 3: forensics core (ingestion, auth forensics, rules, IOCs)
 434622c Phase 1 design docs + Phase 2 scaffolding: env, db, health, auth
-Uncommitted: all Phase 5 work (see §5.2), docs/phase5/interfaces.md, docs/HANDOFF.md
+Uncommitted: nothing (Phase 6 pushed).
 Only this file (docs/HANDOFF.md) is the handoff of record; other agents' copies outside the repo are superseded.
 ```
 
@@ -227,8 +229,21 @@ Contract: `docs/phase5/interfaces.md`. All routers are mounted in `routes/index.
 | Phase 5 security review | Alan | done (P5-1..P5-5 fixed, tests/security/phase5.security.test.js) |
 | SPEC / architecture docs aligned to code (gemini-3.8-flash, Node 22, PUT feedback, no `cached`) | Carl | edits committed with Phase 5 |
 
+### 5.2b Phase 6 — frontend built, tested, security-reviewed and pushed
+Contract: `docs/phase6/interfaces.md`. React 18 + React Router 6 + Tailwind v4 + Recharts; pages are lazy-loaded (`App.jsx`).
+| Item | Owner | State |
+|---|---|---|
+| Foundation: `services/api.js` (fetch wrapper, 401 handler, safe downloads), `auth/AuthContext.jsx` (token in memory + sessionStorage `phx_token`, never localStorage), `components/ui.jsx`, `Layout.jsx` (sidebar + mobile drawer), `RequireAuth.jsx`, `lib/format.js` (labels, tones, display-only `defangText`) | Rex | ✅ built + tested |
+| Pages 1–4 + 7: Login/Register, Dashboard (KPIs, Recharts), Email Analysis (upload/paste, safe preview, consent toggle with Gemini free-tier wording), Investigation Results (gauge, score breakdown, 8 tabs, analyst feedback), History (filters in the URL, delete) | Rex | ✅ built + tested |
+| Safe HTML preview: `lib/sanitizeEmailHtml.js` (DOMPurify, all hrefs removed, remote images blocked, CSS url()/escapes stripped) inside `<iframe sandbox="">` with a meta CSP; plain text by default | Rex | ✅ built + tested |
+| Pages 5, 6, 8, 9, 10: Threat Intelligence, IOC Explorer (defang on by default, CSV/JSON export), AI SOC Assistant (plain-text answers), Incident Reports (preview, PDF/JSON), Settings & System Health (read-only integrations, consent default, scoring overrides) | Gemini agent | ✅ built + tested |
+| Assistant evidence JSON per-value neutralisation (P6-0, Ghost's finding: full-width quotes could forge evidence fields) | Rex | ✅ fixed + tests |
+| TI cache timing privacy (P6-1): cache hits store this run's answer time; legacy cached rows show the investigation time in DTO, TI list and reports | Alan | ✅ fixed + tests |
+| Phase 6 security review | Alan | done (P6-0..P6-4, tests/security/phase6.security.test.js, frontend tests/lib/phase6.security.test.jsx) |
+| Contract docs aligned to code (metrics definitions, IOC export envelope, report DTO, ignored query strings) | Carl | committed with Phase 6 |
+
 ### 5.3 Not yet implemented
-- **Frontend (Phase 6), all of it:** Login/Register, Dashboard (KPIs, Recharts), Email Analysis (drag-drop/paste, preview, consent toggle), Investigation Results (gauge, breakdown, tabs incl. DOMPurify sandboxed-iframe Safe HTML Preview), Threat Intelligence page, IOC Explorer, History, AI Assistant, Reports, Settings & System Health. Only `SystemStatus.jsx` exists.
+- **Mailbox Scanner page (Phase 7, page 11).** `SystemStatus.jsx` (Phase 2) is kept but no longer routed.
 - **Mailbox integration (Phase 7):** `MailboxConnection`, `TriagedMessage`, `OAuthState` models; AES-256-GCM crypto util; Gmail OAuth connector; IMAP connector; `/api/mailbox/*` routes; Mailbox Scanner page. See §8.
 - **DELETE cascade to TriagedMessage** (Phase 7).
 - **Deployment (Phase 9):** Vercel project, Atlas cluster, env vars, Google OAuth production redirect URI.
@@ -456,11 +471,11 @@ Consent false → `completed`, AI `skipped_no_consent`. Consent true without key
 
 ## 11. Known bugs, errors and unresolved issues
 
-1. **Phase 5 not committed** — waiting for Alan's Phase 5 security review (Phase 4 review is closed and pushed).
+1. **No real-provider or real-browser-device testing yet for the frontend:** jsdom tests + one desktop live smoke test only; mobile layout check is in Phase 8.
 2. **Stuck `processing` records possible:** the pipeline runs inside the request. If the serverless function is killed (timeout) after the `processing` doc is saved, it stays `processing` forever. (Thrown errors are handled: pipeline errors → `failed/pipeline_error`, save/IOC-insert errors → `failed/persist_error`.) Fix idea: a sweep that marks `processing` older than N minutes as `failed`, or filter them in lists.
 3. **Per-user daily TI cap covers manual lookups only**; investigations are bounded by the global daily provider budget and the `investigate` limiter (runInvestigation does not receive userId).
 4. **TI daily budget env vars** are parsed in `dailyQuota.js`, not `config/env.js` (move later for consistency).
-5. **Docs drift:** `docs/SPEC.md` / `docs/phase1/architecture-and-contracts.md` may still show gemini-2.5-flash, Node 20 / Render, PATCH feedback, `cached` in TiRecord (Carl is fixing). The code and `.env.example` are the source of truth.
+5. **Routes without a query schema ignore extra query strings** (documented in §4 of the contract); strict empty schemas planned for Phase 8. The code and `.env.example` are the source of truth if docs disagree.
 6. **React Router 6.x advisories** (`npm audit`): open redirect via backslash paths, SSR hydration, matchPath ReDoS. Not exploitable today (no SSR, no user-supplied navigation); v7 upgrade deferred because the spec pins v6.
 7. **Vercel Node version** must be set to 22+ in the Vercel project settings at deploy time.
 8. **No real-provider testing yet** — behaviour against live VT/URLhaus/AbuseIPDB/Gemini is unverified (mocks only).
@@ -490,7 +505,6 @@ Prerequisites: **Node.js 22+**, npm, git. No Atlas account needed for local dev.
 
 ```bash
 git clone https://github.com/DanishNawazAhmed/phantomx.git && cd phantomx   # or use the local repo folder
-# NOTE: GitHub main has Phase 4; Phase 5 is in the local folder until its commit is pushed.
 
 # Backend (port 5000)
 cd backend
@@ -529,16 +543,16 @@ To enable real integrations, put keys in `backend/.env` locally (git-ignored) fo
 ## 14. Testing
 
 ### 14.1 Completed (actually executed)
-- Backend: **49 test files, 850 passed, 1 skipped, 0 failed** on 2026-12-16 (working tree with all Phase 5 code). Clean checkout of pushed `b45030d`: 37 files, 698 passed, 1 skipped.
+- Backend: **51 test files, 874 passed, 1 skipped, 0 failed** on 2026-12-16 (Phase 6 tree).
+- Frontend: **14 test files, 67 passed** (page tests for all 10 pages, sanitizer, defang, Phase 6 security suite); `npm run build` OK.
+- Live Phase 6 smoke test (dev servers, in-memory Mongo, fake data, no keys): register → paste email → safe preview → full analysis → all 8 detail tabs → sandboxed HTML preview (no href/script/remote content) → Threat Intel, IOC Explorer, Assistant, Reports (generate + preview), Settings, Dashboard; no errors, no live external links except MITRE references.
 - Phase 5 coverage: assistant (mocked Gemini, consent gate, redaction, verifyIocs, caps), reports (buildReport defanging, PDF render, upsert race, filenames), metrics, settings bounds, feedback (owner 200 / other user 404 / 401 / bad label, extra field, oversize notes, operator → 400), IOC list/export (scoping, filters, CSV injection, evidence defanging, 5000 cap, export limiter), delete cascade, persist-failure handling, no `cached` in DTO, daily TI quota (atomic concurrency, UTC rollover, fail-closed).
 - Live Phase 5 smoke test (dev server, in-memory Mongo, no keys): feedback, IOC list + CSV/JSON export (0 live links), metrics, settings, assistant (unavailable turns as designed), report create/regenerate/list/PDF (`%PDF-`)/JSON, cross-user 404 everywhere, delete → report + chat 404, no token → 401.
-- Frontend: 2 files, 5 passed.
 - Coverage areas: env validation; logger redaction; asyncHandler; auth (register/login/me, 401s); rate-limit Mongo store; preview endpoint (upload, paste, oversize, binary, malformed multipart); parser (valid, malformed, empty, HTML-only, multiple URLs, attachments); auth forensics (pass/fail/softfail/none/unknown, spoof disclaimer, alignment); all rules + fixtures (no false positives on legit samples); IOC extraction/defang/IP filters/CSV injection; TI (VT base64url + 4-call cap + stop-after-429, URLhaus Auth-Key + form body + status mapping, AbuseIPDB private-IP blocking, cache hit/TTL, timeouts, consent=false → zero fetch, sanitiser); Gemini (valid JSON via `response.text`, invalid JSON, schema mismatch, timeout, 429, missing key, prompt-injection fixture, IOC verification, redaction); MITRE; scoring (caps, double-count prevention, missing-TI neutrality, AI clamp, worked examples); pipeline; investigations CRUD (create upload/paste/consent, list filters/pagination/escaped regex, NoSQL injection → 400, IDOR → 404, malformed id → 400, delete removes IOCs); threat-intel routes (scoping, filters, 401); Phase 3 security regression suite; Phase 4 and Phase 5 security suites (Alan).
 - Live manual run (dev server, in-memory Mongo, no keys): all 8 fixtures × consent false/true → 201 with expected scores, statuses and MITRE; list/get/threat-intel/status endpoints OK; no token → 401; no `userId` in responses.
 
 ### 14.2 Still required
-- Alan's Phase 5 security suite (`tests/security/phase5.security.test.js`).
-- Frontend component tests (loading/error/empty states, form validation, sanitized HTML preview, consent toggle, Mailbox Scanner triage states).
+- Mailbox Scanner page tests (triage states).
 - Mailbox tests: AES-256-GCM round-trip, mocked `googleapis` and `imapflow` raw ingestion, `invalid_grant` → reconnect, **sync makes zero TI/Gemini calls**, OAuth state CSRF, IMAP SSRF guard.
 - Live tests with real free-tier keys (VT, URLhaus, AbuseIPDB, Gemini) on synthetic fixtures only.
 - `npm run build`, Vercel preview deploy smoke test (cold start, 4 MB cap, Mongo rate limit store, CSP doesn't break the SPA), mobile layout check.
@@ -548,9 +562,8 @@ To enable real integrations, put keys in `backend/.env` locally (git-ignored) fo
 
 ## 15. The exact next development task
 
-1. **Alan** finishes the Phase 5 security review → owners fix findings → Rex runs full tests + live smoke test → commit Phase 5 (with trailer) → test a clean checkout → `git push origin main`.
-2. Report to the owner → **ask approval for Phase 6** (frontend).
-3. Phase 6 first task (after approval): layout shell + AuthContext + Login/Register pages wired to `/api/auth/*`, then Email Analysis + Investigation Results against the existing APIs.
+1. Report Phase 6 to the owner → **ask approval for Phase 7** (mailbox).
+2. Phase 7 first task (after approval): Alan builds the crypto util + OAuthState/MailboxConnection/TriagedMessage models and the Gmail OAuth + IMAP connectors with mocked tests; Gemini builds the Mailbox Scanner page (page 11). Needs the owner's Google OAuth client in the OpenBot vault for live testing only.
 
 ---
 
@@ -558,10 +571,8 @@ To enable real integrations, put keys in `backend/.env` locally (git-ignored) fo
 
 | Priority | Task | Owner (planned) | Depends on |
 |---|---|---|---|
-| P0 | Phase 5 security review, fixes, commit, push, owner approval for Phase 6 | Alan → owners → Rex | — |
+| P0 | Owner approval for Phase 7 | Owner | — |
 | P1 | Fix stuck-`processing` risk (sweep/mark failed) | Rex/Fade | — |
-| P2 | Phase 6 frontend: layout, AuthContext + Login/Register, Dashboard, Email Analysis (consent text incl. Gemini free-tier note), Investigation Results (gauge, breakdown, tabs, DOMPurify sandboxed preview), History | Rex | Phase 5 APIs |
-| P2 | Phase 6 frontend: Threat Intel, IOC Explorer, AI Assistant, Reports, Settings & System Health + component tests | Gemini agent | Phase 5 APIs |
 | P3 | Owner adds free keys via OpenBot vault (Atlas URI, Gemini, VT, URLhaus, AbuseIPDB, JWT secret, encryption key) → live real-provider test on synthetic fixtures | Owner + Rex | `docs/setup/api-keys.md` |
 | P3 | Phase 7 mailbox backend: crypto util, OAuthState/MailboxConnection/TriagedMessage, Gmail OAuth + IMAP connectors, sync/investigate/disconnect routes, mocked tests | Alan | Owner's Google OAuth client (vault) |
 | P3 | Phase 7 Mailbox Scanner page | Gemini agent | mailbox backend |

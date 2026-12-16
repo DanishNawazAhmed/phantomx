@@ -207,7 +207,8 @@ function threatIntelSummary(inv) {
     indicatorType: r.indicatorType,
     status: r.status,
     verdict: r.verdict,
-    checkedAt: r.checkedAt ?? null,
+    // Cache hit: the stored time may be another user's lookup (shared cache), so use this investigation's time (P6-1).
+    checkedAt: r.cached === true ? inv.createdAt ?? null : r.checkedAt ?? null,
     stats: r.stats ?? {}
   }));
   const verdicts = { malicious: 0, suspicious: 0, clean: 0, unknown: 0 };

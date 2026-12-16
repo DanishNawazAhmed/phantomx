@@ -19,7 +19,7 @@ import { logger } from '../../utils/logger.js';
 import { defang } from '../ioc/defang.js';
 import { createGeminiClient } from './geminiClient.js';
 import { classifyError, AI_TIMEOUT_MS } from './analyzeEmail.js';
-import { neutralize, redactUrl, redactRecipients, recipientsOf, UNTRUSTED_OPEN, UNTRUSTED_CLOSE, EVIDENCE_OPEN, EVIDENCE_CLOSE, DELIMITER_REMOVED, RECIPIENT_REDACTED } from './prompts.js';
+import { neutralize, evidenceJson as serializeEvidence, INVISIBLE, redactUrl, redactRecipients, recipientsOf, UNTRUSTED_OPEN, UNTRUSTED_CLOSE, EVIDENCE_OPEN, EVIDENCE_CLOSE, DELIMITER_REMOVED, RECIPIENT_REDACTED } from './prompts.js';
 import { verifyIocs } from './verifyIocs.js';
 
 export const ASSISTANT_BODY_LIMIT = 4000;
@@ -38,7 +38,10 @@ const TIMED_OUT = Symbol('timed-out');
 // Our own delimiter names (neutralize() already handles the email/evidence ones).
 const OWN_DELIMITERS = /UNTRUSTED[^A-Za-z0-9]{0,8}(?:CHAT[^A-Za-z0-9]{0,8}HISTORY|ANALYST[^A-Za-z0-9]{0,8}QUESTION)/gi;
 const BODY_URL = /\bhttps?:\/\/[^\s<>"'\x60]{1,2048}/gi;
-const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F​-‏‪-‮⁦-⁩﻿]/g;
+// C0/C1 controls plus every invisible / bidi / tag character neutralize() strips (shared list).
+const CONTROL = new RegExp(`[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F-\\u009F]|${INVISIBLE.source}`, 'gu');
+/** NFKC + invisible-character removal, done BEFORE defanging or redaction so look-alike forms cannot slip past them. */
+const normalizeText = (s) => String(s ?? '').normalize('NFKC').replace(INVISIBLE, '');
 
 export const REASON_TEXT = Object.freeze({
   no_consent: 'this investigation was created without consent for external processing.',
@@ -160,18 +163,18 @@ function evidenceJson(inv, redact) {
       : { status: ai.status ?? 'not_run', reason: ai.reason ?? null },
     feedback: inv.feedback?.label ? { label: inv.feedback.label } : null
   };
-  const json = JSON.stringify(evidence, (_k, v) => {
-    if (typeof v !== 'string') return v;
-    const s = v.slice(0, 4096).replace(BODY_URL, (m) => defangUrl(m));
+  // Per-value neutralisation (prompts.js evidenceJson). The serialised JSON is never NFKC-normalised
+  // again, so full-width quotes/backslashes in email text cannot break out and forge evidence fields.
+  return serializeEvidence(evidence, (v) => {
+    const s = normalizeText(v.slice(0, 8192)).slice(0, 4096).replace(BODY_URL, (m) => defangUrl(m));
     return redact(s).replace(OWN_DELIMITERS, DELIMITER_REMOVED);
-  }, 1);
-  return neutralize(json, 40_000).replace(OWN_DELIMITERS, DELIMITER_REMOVED);
+  }).replace(OWN_DELIMITERS, DELIMITER_REMOVED);
 }
 
 function bodyExcerpt(inv, redact) {
   const e = inv.email ?? {};
   let src = e.textBody && String(e.textBody).trim() ? String(e.textBody) : String(e.htmlBody ?? '').slice(0, ASSISTANT_BODY_LIMIT * 4).replace(/<[^<>]*>/g, ' ');
-  src = src.slice(0, ASSISTANT_BODY_LIMIT * 2).replace(/\s+/g, ' ').trim().replace(BODY_URL, (m) => defangUrl(m));
+  src = normalizeText(src.slice(0, ASSISTANT_BODY_LIMIT * 2)).replace(/\s+/g, ' ').trim().replace(BODY_URL, (m) => defangUrl(m));
   return scrubText(src, ASSISTANT_BODY_LIMIT, redact);
 }
 

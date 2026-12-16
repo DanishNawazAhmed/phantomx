@@ -322,6 +322,7 @@ All schemas: `{ timestamps: true }`, camelCase, `mongoose.set('sanitizeFilter', 
 - Cross-user access returns **404** (does not reveal existence).
 - Pagination: query `page` (≥1), `limit` (1–100, default 20) → `{ items: [...], page, limit, total }`.
 - Every body/param/query validated by Zod (`.strict()`; unknown keys rejected).
+  - Exception (current code): routes that take **no** query parameters have no query schema, so their query string is **ignored**, not rejected: `GET /settings/integrations`, `GET /settings/scoring`, `GET /reports/:id`, `/reports/:id/pdf`, `/reports/:id/json`, `GET`/`DELETE /assistant/:investigationId/messages`, `GET`/`DELETE /investigations/:id`, plus `/health`, `/auth/me` and `/threat-intel/status`. A strict empty query schema for these is planned for Phase 8 QA.
 
 ### 4.1 Health & auth
 | Method | Path | Request | Response 2xx |
@@ -348,7 +349,7 @@ All schemas: `{ timestamps: true }`, camelCase, `mongoose.set('sanitizeFilter', 
 | Method | Path | Request | Response |
 |---|---|---|---|
 | GET | `/iocs` | query `page, limit, type?, reputationStatus?, q?, investigationId?` | `200 { items: [Ioc], page, limit, total }` |
-| GET | `/iocs/export` | query `format=json\|csv`, `defanged=true\|false`, same filters | file download; CSV cells starting with `= + - @` (and tab/CR) are prefixed with `'` |
+| GET | `/iocs/export` | query `format=json\|csv` (default `csv`), `defanged=true\|false` (default `true`), same filters | file download `phantomx-iocs-YYYYMMDD.<format>`, max 5 000 rows; header `X-PhantomX-Export-Truncated: true\|false`. CSV cells starting with `= + - @` (and tab/CR) are prefixed with `'`. JSON body = `{ exportedAt, defanged, count, truncated, items: [Ioc] }`, items have no separate `defangedValue`; `value` and `evidence` are defanged when `defanged=true`, raw when `false` |
 
 ### 4.4 Threat intelligence (Module E)
 | Method | Path | Request | Response |
@@ -388,16 +389,18 @@ When a budget is exhausted the record gets `status: "rate_limited"` with `stats.
 | GET | `/reports/:id/pdf` | – | `application/pdf` attachment `PHX-…pdf` (pdfkit) |
 | GET | `/reports/:id/json` | – | `application/json` attachment |
 
+`IncidentReport` (API shape) = `{ id, investigationId, incidentId, riskLevel, generatedAt, report, createdAt, updatedAt }` (schema 3.5 plus a top-level `riskLevel` copy, minus `userId`). The `report` body (also the `/json` download) additionally carries `aiSummary`: `null` unless the AI analysis completed, otherwise `{ label: "AI-generated (Gemini). Hypothesis, not verified evidence.", summary, recommendedInvestigationSteps, recommendedContainmentActions, evidenceVsHypothesisNotes }` (all text defanged).
+
 ### 4.7 Metrics & settings (Modules K, F, Settings page)
 | Method | Path | Request | Response |
 |---|---|---|---|
-| GET | `/metrics/dashboard` | query `days? = 30` | `200 { totals: { analyzed, confirmedPhishing, legitimate, falsePositives, falseNegatives, needsInvestigation }, precision, detectionRate, averageRiskScore, riskDistribution: [{ riskLevel, count }], dailyCounts: [{ date, count }], recentInvestigations: [InvestigationSummary×5], recentIocs: [Ioc×8] }` — precision/detectionRate are `null` when there is no labelled data |
+| GET | `/metrics/dashboard` | query `days? = 30` (1–365) | `200 { days, totals: { analyzed, confirmedPhishing, legitimate, falsePositives, falseNegatives, needsInvestigation }, precision, detectionRate, averageRiskScore, riskDistribution: [{ riskLevel, count }], dailyCounts: [{ date, count }], recentInvestigations: [InvestigationSummary×5], recentIocs: [Ioc×8, without value] }` — precision/detectionRate are `null` when their denominator is 0. `recentIocs` items deliberately omit the raw `value` and carry defanged `evidence`; the frontend must display `defangedValue` |
 | GET | `/settings/integrations` | – | `200 { integrations: [{ key: "gemini"\|"virustotal"\|"urlhaus"\|"abuseipdb"\|"gmailOAuth"\|"mailboxEncryption", configured: bool, detail }] }` — booleans only, never key values |
 | GET | `/settings/scoring` | – | `200 { defaults, overrides, effective }` |
 | PUT | `/settings/scoring` | `{ categoryCaps?, ruleWeights?, bands?, aiModifierEnabled? }` (bounded ranges) | `200 { effective }` |
 | PUT | `/settings/preferences` | `{ externalLookupDefault }` | `200 { settings }` |
 
-Metric definitions: falsePositive = label `false_positive` (system said High/Critical, analyst disagreed); falseNegative = riskLevel Low/Moderate but label `confirmed_phishing`; precision = confirmedPhishing among High/Critical ÷ labelled High/Critical; detectionRate = confirmedPhishing scored High/Critical ÷ all confirmedPhishing. No ML retraining is claimed.
+Metric definitions (as implemented in `backend/src/services/metrics/computeMetrics.js`): `totals`, rates, `averageRiskScore`, `riskDistribution` and `dailyCounts` cover the caller's investigations with status `completed` or `partial` created since midnight UTC `days − 1` days ago; `recentInvestigations`/`recentIocs` are the caller's latest items regardless of the window. falsePositives = every investigation labelled `false_positive`, **at any risk level** (the code does not check the risk level); falseNegatives = riskLevel Low/Moderate and label `confirmed_phishing`; precision = High/Critical labelled `confirmed_phishing` ÷ High/Critical labelled with a verdict (`confirmed_phishing`, `false_positive` or `legitimate`); `needs_investigation` and unlabelled investigations are **excluded from the denominator**; detectionRate = `confirmed_phishing` scored High/Critical ÷ all `confirmed_phishing`. Rates are rounded to 4 decimals, `averageRiskScore` to 1. No ML retraining is claimed.
 
 ### 4.8 Mailbox (Module L)
 | Method | Path | Request | Response |
