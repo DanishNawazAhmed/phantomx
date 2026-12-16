@@ -1,8 +1,8 @@
 # PhantomX Phase 1: Scoring and Rules (Design, no code)
 
-**Author:** Fade | **Status:** draft for Rex's review and Danish's approval | **Source:** SPEC.md sections 2B, 2C, 2E, 2F, 2G, 2H
+**Author:** Fade | **Status:** approved in Phase 1; implemented in Phase 4 (`services/scoring/`) | **Source:** SPEC.md sections 2B, 2C, 2E, 2F, 2G, 2H
 
-Design only. Nothing here is implemented or installed. All names are camelCase. Sample domains in the examples are fictional and are never fetched.
+Originally design only; now implemented in `backend/src/services/scoring/` and `config/scoringDefaults.js`. All names are camelCase. Sample domains in the examples are fictional and are never fetched.
 
 ---
 

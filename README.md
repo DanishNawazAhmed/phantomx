@@ -3,7 +3,7 @@
 **AI-powered phishing detection, email forensics & threat intelligence platform** for Tier 1/Tier 2 SOC workflows.
 Deterministic forensics, email-authentication analysis and real threat-intel lookups drive the verdict; Google Gemini only explains and correlates evidence and can never override the deterministic risk score.
 
-> Status: **Phase 3 of 9 — forensics core** (email parsing + safe preview, SPF/DKIM/DMARC header forensics, 25 deterministic detection rules, IOC extraction/export). Threat intel, Gemini and scoring arrive in Phase 4.
+> Status: **Phase 5 of 9 complete (backend only).** Done: email parsing and safe preview, SPF/DKIM/DMARC header forensics, 25 deterministic detection rules, IOC extraction, saved investigations, threat intel (VirusTotal, URLhaus, AbuseIPDB, consent-gated), Gemini analysis (consent-gated), MITRE mapping, risk scoring, analyst feedback, IOC list/export, dashboard metrics, settings, the AI SOC assistant chat and PDF/JSON incident reports. Still to come: the frontend pages (Phase 6), the Gmail mailbox (Phase 7), hardening (Phase 8) and deployment (Phase 9).
 > Full specification: [`docs/SPEC.md`](docs/SPEC.md) · Approved design: [`docs/phase1/`](docs/phase1/)
 
 ## Stack
@@ -42,6 +42,22 @@ npm test --prefix frontend
 | POST | `/api/auth/login` | – | Log in → JWT |
 | GET | `/api/auth/me` | Bearer | Current user + settings |
 | POST | `/api/investigations/preview` | Bearer | Parse an `.eml` upload or pasted email; nothing saved, no external calls |
+| POST | `/api/investigations` | Bearer | Full analysis of an upload or paste; `externalLookupConsent` gates TI and Gemini |
+| GET | `/api/investigations` | Bearer | List (page, limit, riskLevel, status, feedbackLabel, q, sort) |
+| GET / DELETE | `/api/investigations/:id` | Bearer | One investigation with its IOCs / delete it with its IOCs, reports and chat |
+| PUT | `/api/investigations/:id/feedback` | Bearer | Analyst label + notes |
+| GET | `/api/iocs` | Bearer | IOCs across your investigations (type, reputationStatus, q, investigationId) |
+| GET | `/api/iocs/export` | Bearer | CSV or JSON export, defanged by default, max 5000 rows |
+| GET | `/api/threat-intel` · `/status` · POST `/lookup` | Bearer | Cached TI results, provider status, manual lookup |
+| GET | `/api/metrics/dashboard?days=` | Bearer | Dashboard counts and trends |
+| GET | `/api/settings/integrations` | Bearer | Which providers are configured (true/false only) |
+| GET / PUT | `/api/settings/scoring` | Bearer | Per-user rule weights, category caps, risk bands |
+| PUT | `/api/settings/preferences` | Bearer | User preferences |
+| GET / POST / DELETE | `/api/assistant/:investigationId/messages` | Bearer | AI SOC assistant chat about one investigation (Gemini only with that investigation's consent) |
+| POST / GET | `/api/reports` | Bearer | Generate (or regenerate) an incident report / list reports |
+| GET | `/api/reports/:id` · `/pdf` · `/json` | Bearer | One report, as a PDF or JSON download (IOCs defanged) |
+
+Every route returns 404 for another user's data. The API never returns keys or secrets.
 
 ## Known limitations
 - React Router is pinned to 6.x by the project spec. `npm audit` reports advisories for 6.x (open redirect via backslash paths in `<Link>`/`navigate`, SSR hydration, a matchPath ReDoS). PhantomX does not use SSR and never navigates to user-supplied paths; an upgrade to v7 is tracked for a later phase.

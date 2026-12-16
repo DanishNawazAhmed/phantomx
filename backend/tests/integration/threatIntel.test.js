@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { startDb, clearDb, stopDb } from '../helpers/db.js';
@@ -8,6 +8,7 @@ import { Investigation } from '../../src/models/Investigation.js';
 import { ThreatIntelCache } from '../../src/models/ThreatIntelCache.js';
 import { threatIntelRouter } from '../../src/routes/threatIntel.js';
 import { errorHandler, notFoundHandler } from '../../src/middleware/errorHandler.js';
+import { resetDailyLimits } from '../../src/services/threat-intelligence/dailyQuota.js';
 import { KEYS, happy, mockFetch, calledProviders, setKeys, resetAll, vtOk } from '../unit/ti/helpers.js';
 
 // routes/index.js is Rex's file, so this mirrors app.js for the TI router only.
@@ -93,13 +94,31 @@ describe('POST /api/threat-intel/lookup', () => {
     const res = await lookup({ indicator: '8.8.8.8', indicatorType: 'ipv4' });
     expect(res.status).toBe(200);
     expect(res.body.results).toEqual([
-      expect.objectContaining({ provider: 'abuseipdb', indicator: '8.8.8.8', indicatorType: 'ipv4', status: 'ok', verdict: 'clean', cached: false })
+      { provider: 'abuseipdb', indicator: '8.8.8.8', indicatorType: 'ipv4', status: 'ok', verdict: 'clean', stats: expect.any(Object), checkedAt: expect.any(String) }
     ]);
     expect(calledProviders(fetchFn)).toEqual(['abuseipdb']);
 
     const again = await lookup({ indicator: '8.8.8.8', indicatorType: 'ipv4' });
-    expect(again.body.results[0]).toMatchObject({ cached: true, status: 'ok' });
+    expect(again.body.results[0]).toMatchObject({ status: 'ok', verdict: 'clean' });
     expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not reveal another user's recent lookup (no cached flag, no old checkedAt)", async () => {
+    setKeys();
+    mockFetch(happy);
+    await request(app).post('/api/threat-intel/lookup').set(as('b')).send({ indicator: '8.8.8.8', indicatorType: 'ipv4' });
+    // Age the shared cache entry: B looked it up two hours ago.
+    const old = new Date(Date.now() - 2 * 3600 * 1000);
+    await ThreatIntelCache.updateMany({}, { $set: { checkedAt: old } });
+
+    const before = Date.now();
+    const hit = await lookup({ indicator: '8.8.8.8', indicatorType: 'ipv4' });
+    const fresh = await lookup({ indicator: '1.1.1.1', indicatorType: 'ipv4' });
+    for (const r of [hit.body.results[0], fresh.body.results[0]]) {
+      expect(Object.keys(r).sort()).toEqual(['checkedAt', 'indicator', 'indicatorType', 'provider', 'stats', 'status', 'verdict']);
+      expect(new Date(r.checkedAt).getTime()).toBeGreaterThanOrEqual(before - 1000);
+    }
+    expect(hit.text).not.toContain('cached');
   });
 
   it('sanitises URLs before sending them and answers per provider', async () => {
@@ -183,6 +202,37 @@ describe('POST /api/threat-intel/lookup', () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
+  it('per-user daily cap: further provider calls become rate_limited, other users unaffected', async () => {
+    vi.stubEnv('TI_USER_DAILY_PROVIDER_CALLS', '2');
+    resetDailyLimits();
+    setKeys();
+    const fetchFn = mockFetch(happy);
+    for (const ip of ['8.8.8.8', '8.8.4.4']) {
+      expect((await lookup({ indicator: ip, indicatorType: 'ipv4' })).body.results[0].status).toBe('ok');
+    }
+    const capped = await lookup({ indicator: '1.1.1.1', indicatorType: 'ipv4' });
+    expect(capped.status).toBe(200);
+    expect(capped.body.results[0]).toMatchObject({ status: 'rate_limited', verdict: 'unknown', stats: { reason: 'user_daily_budget' } });
+    // A cached indicator is still answered (no provider call needed).
+    expect((await lookup({ indicator: '8.8.8.8', indicatorType: 'ipv4' })).body.results[0].status).toBe('ok');
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    const other = await request(app).post('/api/threat-intel/lookup').set(as('b')).send({ indicator: '1.1.1.1', indicatorType: 'ipv4' });
+    expect(other.body.results[0].status).toBe('ok');
+  });
+
+  it('global daily provider budget is shared by all users and shows in status', async () => {
+    vi.stubEnv('TI_DAILY_BUDGET_ABUSEIPDB', '1');
+    resetDailyLimits();
+    setKeys();
+    const fetchFn = mockFetch(happy);
+    expect((await lookup({ indicator: '8.8.8.8', indicatorType: 'ipv4' })).body.results[0].status).toBe('ok');
+    const res = await request(app).post('/api/threat-intel/lookup').set(as('b')).send({ indicator: '1.1.1.1', indicatorType: 'ipv4' });
+    expect(res.body.results[0]).toMatchObject({ provider: 'abuseipdb', status: 'rate_limited', verdict: 'unknown', stats: { reason: 'daily_budget' } });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    const status = await request(app).get('/api/threat-intel/status').set(as('b'));
+    expect(status.body.providers.find((p) => p.provider === 'abuseipdb').recentRateLimited).toBe(true);
+  });
+
   it('never returns a key, even when the provider echoes it', async () => {
     setKeys();
     mockFetch(() => new Response(`bad ${Object.values(KEYS).join(' ')}`, { status: 401 }));
@@ -223,7 +273,6 @@ describe('GET /api/threat-intel', () => {
       verdict: 'suspicious',
       stats: {},
       checkedAt: '2026-12-02T10:00:00.000Z',
-      cached: false,
       investigationIds: users.a.investigations
     });
 

@@ -1,6 +1,6 @@
 # PHANTOMX — Phase 1: Architecture & Contracts
 
-Status: **DRAFT for approval** (no application code is written until Danish approves Phase 1).
+Status: **Approved** (Phase 1 design, approved by Danish; implemented through Phase 4, Phase 5 in progress). Runtime: Node.js >=22. Current project status lives in `docs/HANDOFF.md`.
 Companion docs: `scoring-and-rules.md` (rule catalogue + scoring weights, Fade), `threat-model.md` (security threat model, Alan).
 
 ---
@@ -200,7 +200,7 @@ All schemas: `{ timestamps: true }`, camelCase, `mongoose.set('sanitizeFilter', 
     disclaimer: { type: String, default: 'Header-Observed (Unverified Independently)' }
   },                                                                  // AUTH_ENUM = pass|fail|softfail|neutral|none|unknown
   detections: [{ ruleId, name, category, severity, weight: Number, evidence: Mixed, description }],
-  threatIntel: [{ provider, indicator, indicatorType, status, verdict, stats: Mixed, checkedAt: Date, cached: Boolean }],
+  threatIntel: [{ provider, indicator, indicatorType, status, verdict, stats: Mixed, checkedAt: Date, cached: Boolean }], // `cached` is stored but stripped from every API response (§4.4)
   tiBudget: { virusTotalUsed: Number, urlhausUsed: Number, abuseIpdbUsed: Number, skipped: [{ indicator: String, reason: String }] },
   mitreMappings: [{ techniqueId, name, tactic, confidence: { type: String, enum: ['low','medium','high'] }, supportingEvidence: [String], explanation }],
   riskScore: { type: Number, min: 0, max: 100, required },
@@ -339,7 +339,7 @@ All schemas: `{ timestamps: true }`, camelCase, `mongoose.set('sanitizeFilter', 
 | GET | `/investigations` | query `page, limit, riskLevel?, feedbackLabel?, q?` (subject/sender text), `sort? = -createdAt` | `200 { items: [InvestigationSummary], page, limit, total }` |
 | GET | `/investigations/:id` | – | `200 { investigation: InvestigationDTO }` |
 | DELETE | `/investigations/:id` | – | `204` (also deletes its Iocs, reports, assistant messages, unlinks TriagedMessage) |
-| PUT | `/investigations/:id/feedback` | `{ label, notes? }` | `200 { feedback }` |
+| PUT (not PATCH) | `/investigations/:id/feedback` | `{ label: "confirmed_phishing"\|"false_positive"\|"legitimate"\|"needs_investigation", notes? (≤ 4 000 chars) }` | `200 { feedback: { label, notes, labeledAt } }` · `404` if not the owner (see `docs/phase5/interfaces.md`) |
 
 `InvestigationSummary` = `{ id, incidentId, createdAt, source, subject, fromAddress, riskScore, riskLevel, feedbackLabel, iocCount, status }`.
 `InvestigationDTO` = full schema 3.2 (minus `userId`) + `iocs: Ioc[]`. `htmlBody` is returned raw; the frontend must only render it through DOMPurify inside `<iframe sandbox="" srcDoc>`.
@@ -357,7 +357,20 @@ All schemas: `{ timestamps: true }`, camelCase, `mongoose.set('sanitizeFilter', 
 | POST | `/threat-intel/lookup` | `{ indicator, indicatorType: "url"\|"domain"\|"ipv4"\|"sha256", providers?: [..] }` | `200 { results: [TiRecord] }`; private IPs rejected `400`; URLs sanitized first |
 | GET | `/threat-intel/status` | – | `200 { providers: [{ provider, configured: bool, recentRateLimited: bool }], budgets: { virusTotalPerInvestigation: 4, urlhausPerInvestigation: 5, abuseIpdbPerInvestigation: 3 }, cacheTtlHours: 6 }` |
 
-`TiRecord` = `{ provider, indicator, indicatorType, status, verdict, stats, checkedAt, cached }`.
+`TiRecord` (API shape) = `{ provider, indicator, indicatorType, status, verdict, stats, checkedAt }`.
+
+**`cached` is never returned by the API** (Phase 4 security review): not by `POST /threat-intel/lookup`, not in `GET /threat-intel` list items, not in the investigation DTO's `threatIntel[]`, and not in reports (JSON or PDF). The TI cache is global across users, so `cached` (or the cache entry's original `checkedAt`) would reveal that another user looked up the same indicator within the last 6 h. Internally the TI service and the stored `Investigation.threatIntel[]` still carry `cached`; controllers strip it. In the lookup response, `checkedAt` is the time of the answer; provider data may be up to `cacheTtlHours` old (see `/threat-intel/status`).
+
+**Daily provider budgets** (shared by the whole deployment, one counter per provider per UTC day in the `RateLimitHit` collection; only real provider requests count, cache hits are free):
+
+| Env var | Default | Scope |
+|---|---|---|
+| `TI_DAILY_BUDGET_VIRUSTOTAL` | `400` | all users (VT free tier: 500/day) |
+| `TI_DAILY_BUDGET_ABUSEIPDB` | `900` | all users (AbuseIPDB free tier: 1 000/day) |
+| `TI_DAILY_BUDGET_URLHAUS` | `5000` | all users |
+| `TI_USER_DAILY_PROVIDER_CALLS` | `100` | per user, manual `POST /threat-intel/lookup` only |
+
+When a budget is exhausted the record gets `status: "rate_limited"` with `stats.reason: "daily_budget"` (deployment budget) or `"user_daily_budget"` (per-user budget), never `clean`, and the investigation becomes `partial`. `0` means no requests to that provider. If MongoDB errors while connected, the budget check fails closed (denied).
 
 ### 4.5 AI SOC Assistant (Module I)
 | Method | Path | Request | Response |
@@ -415,10 +428,14 @@ JWT_EXPIRES_IN=2h
 CORS_ORIGIN=http://localhost:5173
 FRONTEND_URL=http://localhost:5173
 GEMINI_API_KEY=
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.8-flash   # overridable; gemini-2.5-flash was shut down 2026-12-01
 VT_API_KEY=
 URLHAUS_API_KEY=
 ABUSEIPDB_API_KEY=
+TI_DAILY_BUDGET_VIRUSTOTAL=400     # deployment-wide, per UTC day (see §4.4)
+TI_DAILY_BUDGET_ABUSEIPDB=900
+TI_DAILY_BUDGET_URLHAUS=5000
+TI_USER_DAILY_PROVIDER_CALLS=100   # per user, manual lookups only
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_REDIRECT_URI=http://localhost:5000/api/mailbox/gmail/callback

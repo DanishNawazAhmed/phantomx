@@ -1,7 +1,7 @@
 # PhantomX: Phase 1 Threat Model
 
 **Scope:** One Vercel project. Vite static frontend plus Express (`backend/src/app.js`) running as one serverless function (`api/index.js`) under `/api/*`, same-origin. Data in MongoDB Atlas M0. External services: Gemini, VirusTotal, URLhaus, AbuseIPDB, Gmail API and user-chosen IMAP servers.
-**Status:** Design only, waiting for Danish's approval. Items marked **[Decision]** need his choice.
+**Status:** Approved in Phase 1; security gates run after each phase (Phase 4 gate passed). Items marked **[Decision]** were owner choices at design time.
 **Owner:** Alan. Sources: `docs/SPEC.md` and Rex's Phase 1 deployment brief. Schemas and endpoints are defined in `architecture-and-contracts.md` (Rex).
 
 ---

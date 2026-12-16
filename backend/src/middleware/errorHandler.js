@@ -24,7 +24,15 @@ export function errorHandler(err, req, res, _next) {
   }
 
   if (status >= 500) {
-    logger.error('Unhandled error', { path: req.path, method: req.method, name: err?.name, message: err?.message });
+    // Database validation and driver errors can quote stored values (email content): log name/code only.
+    const quotesData = ['ValidationError', 'ValidatorError', 'MongoServerError', 'MongoBulkWriteError', 'StrictModeError'].includes(err?.name);
+    logger.error('Unhandled error', {
+      path: req.path,
+      method: req.method,
+      name: err?.name,
+      code: err?.code,
+      ...(quotesData ? {} : { message: err?.message })
+    });
   }
 
   let isProduction = true;

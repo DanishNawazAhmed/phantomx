@@ -61,18 +61,36 @@ export async function listThreatIntel(req, res) {
     verdict: r.verdict,
     stats: r.stats ?? {},
     checkedAt: r.checkedAt,
-    cached: Boolean(r.cached),
+    // No `cached`: the TI cache is global, so it would tell this user that
+    // someone else looked the indicator up shortly before.
     investigationIds: investigationIds.map(String).sort()
   }));
   res.json({ items, page, limit, total: out?.total?.[0]?.n ?? 0 });
 }
+
+/**
+ * Lookup result DTO. The cache is shared by all users, so neither `cached` nor
+ * the cache entry's original checkedAt is returned (either would reveal that
+ * someone else looked the indicator up within the last 6 h). checkedAt is the
+ * time of this answer; provider data can be up to cacheTtlHours old
+ * (GET /threat-intel/status).
+ */
+const toLookupResult = (r, answeredAt) => ({
+  provider: r.provider,
+  indicator: r.indicator,
+  indicatorType: r.indicatorType,
+  status: r.status,
+  verdict: r.verdict,
+  stats: r.stats ?? {},
+  checkedAt: answeredAt
+});
 
 /** POST /threat-intel/lookup — on-demand lookup; private IPs and unusable input → 400. */
 export async function lookup(req, res) {
   const { indicator, indicatorType, providers } = req.valid.body;
   let results;
   try {
-    results = await lookupIndicator({ indicator, indicatorType, providers });
+    results = await lookupIndicator({ indicator, indicatorType, providers, userId: req.user.id });
   } catch (err) {
     if (err instanceof IndicatorRejectedError) {
       throw badRequest(REJECT_MESSAGES[err.reason] ?? 'The indicator is not valid for this type', [
@@ -81,7 +99,8 @@ export async function lookup(req, res) {
     }
     throw err;
   }
-  res.json({ results });
+  const answeredAt = new Date();
+  res.json({ results: results.map((r) => toLookupResult(r, answeredAt)) });
 }
 
 /** GET /threat-intel/status — configured flags only, never key values. */

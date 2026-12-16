@@ -93,10 +93,16 @@ function recipientForms(value) {
   return [...new Set(forms.filter((f) => f.length >= 4))];
 }
 
-/** Replaces each recipient address or display name (case-insensitive, also encoded) with [recipient]. */
-function redactRecipients(text, recipients) {
-  let out = text;
-  for (const value of recipients) {
+/**
+ * Replaces each recipient address or display name (case-insensitive, also encoded) with [recipient].
+ * The text is NFKC-normalised and stripped of invisible characters FIRST, so full-width or
+ * zero-width-split forms ("ａｌｉｃｅ@…", "al​ice@…") cannot survive and reappear after neutralize().
+ */
+export function redactRecipients(text, recipients) {
+  let out = String(text ?? '').normalize('NFKC').replace(INVISIBLE, '');
+  for (const raw of recipients) {
+    const value = String(raw ?? '').normalize('NFKC').replace(INVISIBLE, '');
+    if (!value) continue;
     for (const form of recipientForms(value)) {
       // base64 is case-sensitive; addresses and names are not.
       const flags = form === value || form === encodeURIComponent(value) ? 'gi' : 'g';
@@ -106,7 +112,7 @@ function redactRecipients(text, recipients) {
   return out;
 }
 
-function recipientsOf(parsed) {
+export function recipientsOf(parsed) {
   const lists = [parsed?.to, parsed?.cc].filter(Array.isArray).flat();
   const addresses = lists.map((r) => String(r?.address ?? '').trim().toLowerCase()).filter((a) => a.includes('@'));
   // Display names too ("Dear Alice Smith"); very short names are skipped to avoid redacting ordinary words.
@@ -192,8 +198,19 @@ function evidenceSection({ auth, rules, iocs, threatIntel, mitreMappings, baseSc
       techniqueId: m?.techniqueId, name: m?.name, confidence: m?.confidence
     }))
   };
-  const json = JSON.stringify(evidence, (_k, v) => (typeof v === 'string' ? redactRecipients(/^https?:\/\//i.test(v) ? redactUrl(v) : v, recipients) : v), 1);
-  return neutralize(json, 40_000);
+  return evidenceJson(evidence, (v) => redactRecipients(/^https?:\/\//i.test(v) ? redactUrl(v) : v, recipients));
+}
+
+/**
+ * Serialises evidence for a prompt block. Every string VALUE is neutralised before JSON.stringify,
+ * and the serialised JSON is never NFKC-normalised again: normalising after stringify would turn
+ * full-width quotes / backslashes (U+FF02, U+FF3C) into real ones and let an email-controlled string
+ * break out of its value and forge evidence fields. Exported so Module I can reuse it.
+ */
+export function evidenceJson(evidence, transform = (v) => v, { valueMax = 4096, totalMax = 40_000 } = {}) {
+  const json = JSON.stringify(evidence, (_k, v) => (typeof v === 'string' ? neutralize(transform(v), valueMax) : v), 1) ?? 'null';
+  const s = json.replace(DELIMITER_NAME, DELIMITER_REMOVED);
+  return s.length > totalMax ? `${s.slice(0, totalMax)}…[truncated]` : s;
 }
 
 export const SYSTEM_INSTRUCTION = [

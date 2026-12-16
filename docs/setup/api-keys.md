@@ -79,7 +79,7 @@ These are random strings only your server knows. No website needed.
    GEMINI_API_KEY=your-key
    GEMINI_MODEL=gemini-3.8-flash
    ```
-   `gemini-2.5-flash` (the old default in `.env.example`) passed its shutdown date on 2026-12-01; see `docs/phase4/provider-api-notes.md`. Your exact free-tier limits are shown in AI Studio, not on the docs site.
+   `gemini-3.8-flash` is already the default in `.env.example`. Don't use the old `gemini-2.5-flash`: Google shut it down on 2026-12-01; see `docs/phase4/provider-api-notes.md`. Your exact free-tier limits are shown in AI Studio, not on the docs site.
 5. **Privacy note:** on the free tier Google may use what you send to improve its products, and human reviewers may read it. Only analyse test or sample emails, never someone's real private mail, while on the free tier.
 
 ## 4. VirusTotal → `VT_API_KEY`
@@ -131,6 +131,10 @@ GEMINI_MODEL=gemini-3.8-flash
 VT_API_KEY=<key>
 URLHAUS_API_KEY=<key>
 ABUSEIPDB_API_KEY=<key>
+TI_DAILY_BUDGET_VIRUSTOTAL=400
+TI_DAILY_BUDGET_ABUSEIPDB=900
+TI_DAILY_BUDGET_URLHAUS=5000
+TI_USER_DAILY_PROVIDER_CALLS=100
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_REDIRECT_URI=http://localhost:5000/api/mailbox/gmail/callback
@@ -154,6 +158,7 @@ Start the backend (`npm run dev` in `backend/`). It stops with an error if `MONG
    | `JWT_SECRET`, `MAILBOX_ENCRYPTION_KEY` | the **production** pair from step 2.3 |
    | `GEMINI_MODEL` | `gemini-3.8-flash` |
 
+   The four `TI_*` budget numbers are not secrets. They cap how many threat-intel requests the whole app makes per day so you stay inside the free tiers; the defaults are fine, and you can leave them out on Vercel.
    Skip `PORT` (Vercel sets it) and leave the `GOOGLE_*` values for the later phase.
 4. Under **Settings → Build and Deployment** (older UI: **General**) set **Node.js Version** to **22.x or newer**.
 5. Environment variable changes apply to **new** deployments only: go to **Deployments**, open the latest one, click **⋯ → Redeploy**.

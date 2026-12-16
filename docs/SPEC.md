@@ -10,15 +10,15 @@ PHANTOMX must NOT be a generic AI wrapper or toy classifier. Deterministic foren
 ## 1. LOCKED TECHNOLOGY STACK & RUNTIME CONVENTIONS
 Enforce these exact conventions to prevent version conflicts, import mismatches, runtime crashes, and test-runner failures:
 
-- **Runtime & Module System:** Node.js 20+ LTS, **ES Modules (`"type": "module"`)** in both `backend/` and `frontend/`. Never mix `require()` and `import`.
+- **Runtime & Module System:** Node.js >=22 (LTS; `@google/genai` 3.x requires Node 22+), **ES Modules (`"type": "module"`)** in both `backend/` and `frontend/`. Never mix `require()` and `import`.
 - **Frontend:** React 18+, Vite, `lucide-react`, `recharts`, `dompurify`, `react-router-dom@^6.28.0` (pinned for stable routing syntax).
 - **Tailwind CSS Pin:** Use Tailwind CSS v4 with `@tailwindcss/vite` (`@import "tailwindcss";` in CSS) OR pin `tailwindcss@^3.4.17` with `postcss` and `autoprefixer`—do not mix v3 config commands (`npx tailwindcss init -p`) with v4 packages.
 - **Backend:** Node.js, Express `^4.21.0`, JavaScript (ESM), `zod` (strict request/env validation), `multer` (memory storage only), `mailparser`, `googleapis` (Gmail API OAuth 2.0 read-only), `imapflow` (ESM-native IMAP fallback; never legacy `node-imap`), `helmet`, `cors`, `express-rate-limit`, `bcryptjs`, `jsonwebtoken`, `pdfkit` (backend PDF report generation).
 - **Express 4 Async Rule:** Wrap every `async` Express controller in a shared `utils/asyncHandler.js` utility so rejected promises always reach centralized error middleware and never crash the Node process.
 - **Database:** MongoDB + Mongoose (with `mongoose.set('sanitizeFilter', true)` enabled globally). Do NOT install deprecated `express-mongo-sanitize`.
-- **AI SDK:** Official `@google/genai` SDK ONLY (never legacy `@google/generative-ai`). Initialize via `new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })`, call `ai.models.generateContent(...)` with `config: { responseMimeType: "application/json", responseSchema: ... }`, and load the model name from `process.env.GEMINI_MODEL` (default: `gemini-2.5-flash`).
+- **AI SDK:** Official `@google/genai` SDK ONLY (never legacy `@google/generative-ai`). Initialize via `new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })`, call `ai.models.generateContent(...)` with `config: { responseMimeType: "application/json", responseSchema: ... }`, and load the model name from `process.env.GEMINI_MODEL` (default: `gemini-3.8-flash`). The model is overridable via the `GEMINI_MODEL` env var (`gemini-2.5-flash` was shut down by Google on 2026-12-01; see `docs/phase4/provider-api-notes.md`).
 - **Gemini SDK Syntax Rule:** In `@google/genai`, read output via the `response.text` property (NEVER `response.text()`). Always parse with `try/catch` and validate with Zod.
-- **Threat Intelligence APIs:** VirusTotal API v3, URLhaus API v1, AbuseIPDB API v2 using native Node 20 `fetch` with `AbortSignal.timeout()`. Cap automatic VirusTotal API calls to **4 total per investigation** (prioritizing attachment SHA-256 hashes, then flagged URLs, then sender domain) so requests never exceed free-tier limits or HTTP timeouts.
+- **Threat Intelligence APIs:** VirusTotal API v3, URLhaus API v1, AbuseIPDB API v2 using native Node 22+ `fetch` with `AbortSignal.timeout()`. Cap automatic VirusTotal API calls to **4 total per investigation** (prioritizing attachment SHA-256 hashes, then flagged URLs, then sender domain) so requests never exceed free-tier limits or HTTP timeouts.
 - **Testing:** **Vitest** for both backend and frontend, plus `supertest` (backend API integration) and `@testing-library/react` (frontend components).
 - **Naming Contract:** Use `camelCase` consistently across all JSON API payloads, Mongoose schemas, and React components.
 

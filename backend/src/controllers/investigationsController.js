@@ -5,6 +5,8 @@ import { buildPreview } from '../services/email/safePreview.js';
 import { Investigation } from '../models/Investigation.js';
 import { Ioc } from '../models/Ioc.js';
 import { User } from '../models/User.js';
+import { IncidentReport } from '../models/IncidentReport.js';
+import { AssistantMessage } from '../models/AssistantMessage.js';
 import { newIncidentId } from '../utils/incidentId.js';
 import { HttpError, badRequest, notFound } from '../utils/httpError.js';
 import { logger } from '../utils/logger.js';
@@ -34,6 +36,8 @@ const MAX_IOC_VALUE = 4096;
 function toDto(doc, iocs) {
   const out = doc.toJSON();
   delete out.userId;
+  // The TI cache is global: `cached` would tell a user that someone else checked the indicator recently.
+  if (Array.isArray(out.threatIntel)) out.threatIntel = out.threatIntel.map(({ cached, ...rest }) => rest); // eslint-disable-line no-unused-vars
   out.iocs = iocs.map((i) => {
     const j = i.toJSON();
     delete j.userId;
@@ -77,16 +81,38 @@ export async function createInvestigation(req, res) {
       await Investigation.deleteOne({ _id: doc._id });
       throw err;
     }
-    await Investigation.updateOne({ _id: doc._id }, { $set: { status: 'failed', failureReason: 'pipeline_error' } });
-    logger.error('investigation pipeline failed', { investigationId: String(doc._id), error: err?.message });
+    await markFailed(doc._id, 'pipeline_error', err);
     throw new HttpError(500, 'INVESTIGATION_FAILED', 'The investigation could not be completed');
   }
 
+  try {
+    const iocs = await persistResult(doc, result, userId);
+    res.status(201).json({ investigation: toDto(doc, iocs) });
+  } catch (err) {
+    // A validation or write error after the pipeline must not leave the record stuck in `processing`
+    // or half-written. Partial IOCs are removed; the record stays as `failed` for the analyst to see.
+    await Ioc.deleteMany({ investigationId: doc._id, userId }).catch(() => {});
+    await markFailed(doc._id, 'persist_error', err);
+    throw new HttpError(500, 'INVESTIGATION_FAILED', 'The investigation could not be completed');
+  }
+}
+
+/**
+ * Marks an investigation failed. Logs only the error name and code: Mongoose validation messages
+ * can quote field values (email content), which must not reach the logs.
+ */
+async function markFailed(id, reason, err) {
+  await Investigation.updateOne({ _id: id }, { $set: { status: 'failed', failureReason: reason } }).catch(() => {});
+  logger.error('investigation failed', { investigationId: String(id), reason, errorName: err?.name, errorCode: err?.code });
+}
+
+async function persistResult(doc, result, userId) {
   const data = { ...result.investigation };
   delete data.userId;
   delete data.incidentId;
   delete data.feedback;
   delete data._id;
+  delete data.failureReason;
   doc.set(data);
   await doc.save();
 
@@ -109,9 +135,7 @@ export async function createInvestigation(req, res) {
       evidence: typeof c.evidence === 'string' ? c.evidence.slice(0, 2000) : undefined
     });
   }
-  const iocs = iocRows.length ? await Ioc.insertMany(iocRows, { ordered: false }) : [];
-
-  res.status(201).json({ investigation: toDto(doc, iocs) });
+  return iocRows.length ? Ioc.insertMany(iocRows, { ordered: false }) : [];
 }
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -170,12 +194,14 @@ export async function getInvestigation(req, res) {
 }
 
 /**
- * DELETE /api/investigations/:id (owner only). Removes its IOCs; reports, assistant messages and
- * mailbox links are cleaned up here as those modules land (Phases 5 and 7).
+ * DELETE /api/investigations/:id (owner only). Removes its IOCs, incident reports and assistant
+ * messages (Phase 5); mailbox links are cleaned up here when Module L lands (Phase 7).
  */
 export async function deleteInvestigation(req, res) {
   const { deletedCount } = await Investigation.deleteOne({ _id: req.valid.params.id, userId: req.user.id });
   if (!deletedCount) throw notFound('Investigation not found');
-  await Ioc.deleteMany({ investigationId: req.valid.params.id, userId: req.user.id });
+  const owned = { investigationId: req.valid.params.id, userId: req.user.id };
+  await Promise.all([Ioc.deleteMany(owned), IncidentReport.deleteMany(owned), AssistantMessage.deleteMany(owned)]);
+  logger.info('investigation deleted', { userId: req.user.id, investigationId: req.valid.params.id });
   res.status(204).end();
 }

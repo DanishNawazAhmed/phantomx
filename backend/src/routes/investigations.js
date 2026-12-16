@@ -12,6 +12,8 @@ import {
   listQuerySchema
 } from '../validators/investigations.js';
 import * as investigations from '../controllers/investigationsController.js';
+import { feedbackBodySchema } from '../validators/feedback.js';
+import { putFeedback } from '../controllers/feedbackController.js';
 
 /** Mounted by routes/index.js at /investigations. */
 export function investigationsRouter() {
@@ -51,5 +53,7 @@ export function investigationsRouter() {
   r.get('/', requireAuth, validate({ query: listQuerySchema }), asyncHandler(investigations.listInvestigations));
   r.get('/:id', requireAuth, validate({ params: objectIdParams }), asyncHandler(investigations.getInvestigation));
   r.delete('/:id', requireAuth, validate({ params: objectIdParams }), asyncHandler(investigations.deleteInvestigation));
+  // Module K (Phase 5): analyst feedback.
+  r.put('/:id/feedback', requireAuth, validate({ params: objectIdParams, body: feedbackBodySchema }), asyncHandler(putFeedback));
   return r;
 }

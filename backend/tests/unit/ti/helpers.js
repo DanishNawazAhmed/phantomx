@@ -5,6 +5,7 @@
 import { vi } from 'vitest';
 import { resetEnvCache } from '../../../src/config/env.js';
 import { resetRateLimitMemory } from '../../../src/services/threat-intelligence/providerHttp.js';
+import { resetDailyLimits } from '../../../src/services/threat-intelligence/dailyQuota.js';
 
 export const KEYS = Object.freeze({
   VT_API_KEY: 'vt-key-SECRET-0001-do-not-leak',
@@ -24,6 +25,7 @@ export function resetAll() {
   vi.restoreAllMocks();
   resetEnvCache();
   resetRateLimitMemory();
+  resetDailyLimits();
 }
 
 export const json = (body, status = 200) =>

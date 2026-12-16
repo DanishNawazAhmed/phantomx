@@ -9,6 +9,17 @@
  * Pure function: returns a string, the controller sets headers / filename.
  */
 import { defang } from './defang.js';
+import { defangText, knownDomainsRegex } from '../reports/buildReport.js';
+
+/**
+ * Evidence is free text ("Host of URL https://evil.test/x"), so a defanged export must defang it too:
+ * every URL, email address and IPv4 in it, plus the IOC's own domain.
+ */
+export function defangEvidence(ioc) {
+  if (typeof ioc?.evidence !== 'string' || !ioc.evidence) return ioc?.evidence ?? null;
+  const own = ['url', 'domain', 'email'].includes(ioc.type) ? [{ type: ioc.type, value: String(ioc.value ?? '') }] : [];
+  return defangText(ioc.evidence, knownDomainsRegex({ iocs: own }));
+}
 
 export const CSV_COLUMNS = Object.freeze([
   'value', 'type', 'sourceLocation', 'reputationStatus', 'confidence', 'evidence', 'investigationId',
@@ -42,7 +53,7 @@ export function toCsv(iocs, { defanged = true } = {}) {
     if (defanged) value = ioc.defangedValue || defang(String(value), ioc.type);
     const investigationId = ioc.investigationId == null ? '' : String(ioc.investigationId);
     rows.push([
-      value, ioc.type, ioc.sourceLocation, ioc.reputationStatus, ioc.confidence, ioc.evidence, investigationId,
+      value, ioc.type, ioc.sourceLocation, ioc.reputationStatus, ioc.confidence, defanged ? defangEvidence(ioc) : ioc.evidence, investigationId,
     ].map(csvField).join(','));
   }
   return `${rows.join('\r\n')}\r\n`;
