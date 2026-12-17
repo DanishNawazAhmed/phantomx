@@ -12,6 +12,7 @@ import { newIncidentId } from '../utils/incidentId.js';
 import { HttpError, badRequest, notFound } from '../utils/httpError.js';
 import { logger } from '../utils/logger.js';
 import { SORTS } from '../validators/investigations.js';
+import { sweepStaleInvestigations } from '../services/pipeline/staleSweep.js';
 
 /** POST /api/investigations/preview: parse in memory, return a safe preview. Nothing is stored. */
 export async function previewInvestigation(req, res) {
@@ -59,7 +60,7 @@ async function createWithUniqueIncidentId(fields) {
       if (err?.code !== 11000 || !String(err.message).includes('incidentId')) throw err;
     }
   }
-  throw new HttpError(500, 'INTERNAL_ERROR', 'Could not allocate an incident id');
+  throw new HttpError(500, 'INTERNAL', 'Could not allocate an incident id'); // QA-4: one generic 500 code
 }
 
 /** POST /api/investigations: full pipeline (A→D), persisted. Saves `processing` first (decision D10). */
@@ -89,7 +90,7 @@ export async function runAndPersistInvestigation({ userId, input, consent, sourc
   let result;
   try {
     const runInvestigation = await getPipeline();
-    result = await runInvestigation({ input, consent, settings, maxBytes: getEnv().MAX_EML_BYTES, source });
+    result = await runInvestigation({ input, consent, settings, maxBytes: getEnv().MAX_EML_BYTES, source, userId: String(userId) });
   } catch (err) {
     if (err instanceof HttpError && err.status < 500) {
       // Invalid input (empty, binary, oversize): nothing worth keeping.
@@ -129,6 +130,13 @@ async function persistResult(doc, result, userId) {
   delete data._id;
   delete data.failureReason;
   doc.set(data);
+  // Review F3: the stale sweep may have marked this record failed/timeout in the database while the
+  // pipeline was still running. The finished result wins, so failureReason is removed explicitly
+  // (it is unset in memory, so without markModified the save would leave the database value).
+  if (doc.status !== 'failed') {
+    doc.set('failureReason', undefined);
+    doc.markModified('failureReason');
+  }
   await doc.save();
 
   const seen = new Set();
@@ -158,6 +166,7 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** GET /api/investigations: paged summaries of the caller's investigations. */
 export async function listInvestigations(req, res) {
   const { page, limit, riskLevel, feedbackLabel, status, q, sort } = req.valid.query;
+  await sweepStaleInvestigations(req.user.id); // Phase 8 A1: stuck `processing` → failed/timeout
   const filter = { userId: req.user.id };
   if (riskLevel) filter.riskLevel = riskLevel;
   if (status) filter.status = status;
@@ -202,6 +211,7 @@ export async function listInvestigations(req, res) {
 
 /** GET /api/investigations/:id (owner only; others get 404). */
 export async function getInvestigation(req, res) {
+  await sweepStaleInvestigations(req.user.id); // Phase 8 A1
   const dto = await loadInvestigationDto(req.user.id, req.valid.params.id);
   if (!dto) throw notFound('Investigation not found');
   res.json({ investigation: dto });

@@ -67,7 +67,7 @@ export default function SystemStatus() {
               <dd><StatusBadge tone={data.db === 'up' ? 'ok' : 'error'}>{data.db === 'up' ? 'Connected' : 'Down'}</StatusBadge></dd>
             </div>
             <p className="text-xs text-slate-500 sm:col-span-2">
-              API version <span className="font-mono">{data.version}</span> · checked {new Date(data.time).toLocaleTimeString()}
+              Checked {new Date(data.time).toLocaleTimeString()}
             </p>
           </dl>
         )}

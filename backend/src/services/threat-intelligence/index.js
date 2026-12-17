@@ -1,9 +1,9 @@
 /**
  * Module E: threat intelligence orchestration.
  *
- *   runThreatIntel({ parsed, auth, rules, iocs, consent }) → { threatIntel: TiRecord[], tiBudget }
+ *   runThreatIntel({ parsed, auth, rules, iocs, consent, userId? }) → { threatIntel: TiRecord[], tiBudget }
  *   lookupIndicator({ indicator, indicatorType, providers?, userId? }) → TiRecord[]
- *   getProviderStatus() → GET /threat-intel/status body
+ *   getProviderStatus() → Promise<GET /threat-intel/status body>
  *
  * TiRecord = { provider, indicator, indicatorType, status, verdict, stats, checkedAt, cached }
  *
@@ -12,6 +12,8 @@
  * - Budget is spent only on cache misses (VT 4, URLhaus 5, AbuseIPDB 3).
  * - Every real request also takes from the shared daily provider budget
  *   (dailyQuota.js); exhausted → 'rate_limited' with reason 'daily_budget'.
+ *   With `userId` (on-demand lookups and, since Phase 8 A4, investigations)
+ *   it also takes from that user's daily cap → 'user_daily_budget'.
  * - Missing key → 'unconfigured' records, no request.
  * - Never throws; errors and timeouts are never 'clean'.
  */
@@ -22,7 +24,7 @@ import { lookupUrlhaus, URLHAUS_INDICATOR_TYPES } from './urlhaus.js';
 import { lookupAbuseIpdb, ABUSEIPDB_INDICATOR_TYPES } from './abuseIpdb.js';
 import { getCached, setCached, CACHE_TTL_SECONDS } from './cache.js';
 import { BUDGETS, MAX_SKIPPED, planLookups, prepareIndicator } from './budget.js';
-import { makeRecord, noteRateLimited, PER_REQUEST_TIMEOUT_MS, recentlyRateLimited } from './providerHttp.js';
+import { makeRecord, noteRateLimited, PER_REQUEST_TIMEOUT_MS, recentlyRateLimitedShared } from './providerHttp.js';
 import { reserveProviderCall } from './dailyQuota.js';
 
 export { sanitizeUrl } from './sanitizeUrl.js';
@@ -95,7 +97,7 @@ async function runProvider(provider, candidates, { budget, signal, timeoutMs, ti
       const denied = await reserveProviderCall(provider.name, { userId });
       if (denied) {
         stopReason = stopReason ?? denied;
-        if (denied === 'daily_budget') noteRateLimited(provider.name);
+        if (denied === 'daily_budget') await noteRateLimited(provider.name);
         tiBudget.skipped.push({ indicator, reason: `${denied}_${provider.name}` });
         slot.record = makeRecord(provider.name, indicator, indicatorType, 'rate_limited', 'unknown', { reason: denied });
         continue;
@@ -113,9 +115,13 @@ async function runProvider(provider, candidates, { budget, signal, timeoutMs, ti
 
 /**
  * Automatic lookups for one investigation. Never throws.
+ * `userId` (the investigation's owner) makes every real request also count
+ * against that user's daily cap (Phase 8 A4); over the cap the remaining
+ * lookups become 'rate_limited' with reason 'user_daily_budget' and the
+ * investigation is scored as partial.
  * `options` (timeouts) exists for tests; production callers pass nothing.
  */
-export async function runThreatIntel({ parsed, auth, rules, iocs, consent } = {}, options = {}) {
+export async function runThreatIntel({ parsed, auth, rules, iocs, consent, userId } = {}, options = {}) {
   void auth; // part of the shared signature; hops arrive through iocs (received_hop)
   const tiBudget = emptyBudget();
   if (consent !== true) {
@@ -130,7 +136,7 @@ export async function runThreatIntel({ parsed, auth, rules, iocs, consent } = {}
     const signal = AbortSignal.timeout(stepTimeoutMs);
     const perProvider = await Promise.all(
       PROVIDERS.map((p) =>
-        runProvider(p, plan[p.name], { budget: BUDGETS[p.name], signal, timeoutMs, tiBudget }).catch((err) => {
+        runProvider(p, plan[p.name], { budget: BUDGETS[p.name], signal, timeoutMs, tiBudget, userId }).catch((err) => {
           logger.error('Threat intel provider step failed', { provider: p.name, name: err?.name });
           return [];
         })
@@ -173,13 +179,17 @@ export async function lookupIndicator({ indicator, indicatorType, providers, use
   return results.flat();
 }
 
-/** Body for GET /threat-intel/status: booleans only, never key values. */
-export function getProviderStatus() {
+/**
+ * Body for GET /threat-intel/status: booleans only, never key values.
+ * recentRateLimited is shared across instances through MongoDB (Phase 8 A5).
+ */
+export async function getProviderStatus() {
+  const recent = await Promise.all(PROVIDERS.map((p) => recentlyRateLimitedShared(p.name)));
   return {
-    providers: PROVIDERS.map((p) => ({
+    providers: PROVIDERS.map((p, i) => ({
       provider: p.name,
       configured: Boolean(apiKeyFor(p)),
-      recentRateLimited: recentlyRateLimited(p.name)
+      recentRateLimited: recent[i]
     })),
     budgets: {
       virusTotalPerInvestigation: BUDGETS.virustotal,

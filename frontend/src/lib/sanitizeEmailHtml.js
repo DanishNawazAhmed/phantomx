@@ -52,6 +52,6 @@ const FRAME_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline';
 /** Full srcdoc document for the sandboxed preview iframe. */
 export function buildPreviewDocument(html) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">` +
-    '<style>body{font:14px/1.5 system-ui,sans-serif;color:#111;background:#fff;margin:12px;word-break:break-word}img{max-width:100%}a{color:#1d4ed8;text-decoration:underline;cursor:not-allowed}</style>' +
+    '<style>body{font:14px/1.5 system-ui,sans-serif;color:#111;background:#fff;margin:12px;word-break:break-word}img,table,pre{max-width:100%}img{height:auto}pre{white-space:pre-wrap}a{color:#1d4ed8;text-decoration:underline;cursor:not-allowed}</style>' +
     `</head><body>${sanitizeEmailHtml(html)}</body></html>`;
 }

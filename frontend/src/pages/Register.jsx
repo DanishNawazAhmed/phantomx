@@ -7,13 +7,18 @@ import AuthShell from '../components/AuthShell.jsx';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Mirrors backend validators/auth.js: password 10–128 chars with a letter and a number. */
+/** bcrypt only uses the first 72 bytes, so the backend refuses longer passwords at register (UTF-8 bytes, not characters). */
+export const PASSWORD_MAX_BYTES = 72;
+export const passwordBytes = (p) => new TextEncoder().encode(p).length;
+
+/** Mirrors backend validators/auth.js: password at least 10 chars, at most 72 UTF-8 bytes, with a letter and a number. */
 export function validateRegister({ displayName, email, password, confirm }) {
   const errs = {};
   if (!displayName.trim()) errs.displayName = 'Enter a display name.';
   else if (displayName.trim().length > 80) errs.displayName = 'Use at most 80 characters.';
   if (!EMAIL_RE.test(email.trim())) errs.email = 'Enter a valid email address.';
-  if (password.length < 10 || password.length > 128) errs.password = 'Use 10–128 characters.';
+  if (password.length < 10) errs.password = 'Use at least 10 characters.';
+  else if (passwordBytes(password) > PASSWORD_MAX_BYTES) errs.password = 'Too long: use at most 72 bytes (emoji and accented letters count as 2–4 each).';
   else if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) errs.password = 'Include at least one letter and one number.';
   if (confirm !== password) errs.confirm = 'Passwords do not match.';
   return errs;
@@ -55,7 +60,7 @@ export default function Register() {
         <Field label="Email" id="email" error={errors.email}>
           <Input id="email" type="email" autoComplete="email" value={form.email} onChange={set('email')} aria-invalid={Boolean(errors.email)} />
         </Field>
-        <Field label="Password" id="password" error={errors.password} hint="10–128 characters, at least one letter and one number.">
+        <Field label="Password" id="password" error={errors.password} hint="10+ characters, max 72 bytes (fewer if you use emoji or accents), at least one letter and one number.">
           <Input id="password" type="password" autoComplete="new-password" value={form.password} onChange={set('password')} aria-invalid={Boolean(errors.password)} />
         </Field>
         <Field label="Confirm password" id="confirm" error={errors.confirm}>

@@ -22,7 +22,8 @@ const emailSchema = new Schema(
     textBody: { type: String, maxlength: 200000 },
     htmlBody: { type: String, maxlength: 500000 }, // raw; only ever rendered after DOMPurify in a sandboxed iframe
     urls: [new Schema({ href: String, displayText: String, domain: String, mismatch: Boolean, source: String }, opts)],
-    attachments: [new Schema({ filename: String, contentType: String, size: Number, sha256: String }, opts)],
+    // hadBidiOverride (Phase 8 A8): the original file name carried a bidi control (stripped before storing).
+    attachments: [new Schema({ filename: String, contentType: String, size: Number, sha256: String, hadBidiOverride: Boolean }, opts)],
     sizeBytes: Number
   },
   opts

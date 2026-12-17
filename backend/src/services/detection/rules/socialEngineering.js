@@ -1,4 +1,5 @@
-// Social-engineering rules R-SE-001..005 (scoring-and-rules.md §5.5). Phrase matching on subject and text body.
+// Social-engineering rules R-SE-001..006 (scoring-and-rules.md §5.5). R-SE-001..005: phrase matching on subject
+// and text body. R-SE-006 (Phase 8, finding D-03): the subject used hidden text-direction characters.
 
 function normalize(text) {
   return String(text ?? '')
@@ -58,5 +59,17 @@ export const socialEngineeringRules = [
       return null;
     }
   },
-  phraseRule('R-SE-005', 'Secrecy or bypass instruction', 'low', 'Asks the reader to keep the request secret or skip checks.', SECRECY, 'matchedPhrases')
+  phraseRule('R-SE-005', 'Secrecy or bypass instruction', 'low', 'Asks the reader to keep the request secret or skip checks.', SECRECY, 'matchedPhrases'),
+  {
+    id: 'R-SE-006',
+    name: 'Unicode bidi override used to disguise the subject',
+    category: 'socialEngineering',
+    severity: 'medium',
+    description: 'The subject contained hidden text-direction characters that make text display in a different order than it is written. The characters were removed; the subject shown is the real one.',
+    evaluate({ parsed }) {
+      return parsed.subjectHadBidiOverride === true
+        ? { field: 'subject', note: 'Unicode bidi override used to disguise text' }
+        : null;
+    }
+  }
 ];

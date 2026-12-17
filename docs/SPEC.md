@@ -91,7 +91,7 @@ Every TI record must store `{ provider, indicator, indicatorType, status, verdic
 - Extract, deduplicate, and support defanged display for: URLs, domains, public IPv4s, email addresses, attachment filenames, and SHA-256 hashes.
 - Each IOC stores `{ value, defangedValue, type, sourceLocation, reputationStatus, confidence, evidence }`.
 - Never mark private IPs or ordinary sender/recipient addresses as malicious by default.
-- Provide copy-to-clipboard (original or defanged, e.g., `hxxp://`, `[.]`) and export as **JSON** and **CSV** (with CSV formula-injection neutralization for values starting with `=`, `+`, `-`, `@`).
+- Provide copy-to-clipboard (original or defanged, e.g., `hxxp://`, `[.]`) and export as **JSON** and **CSV** (with CSV formula-injection neutralization for values starting with `=`, `+`, `-`, `@`, including full-width/small-form variants and the same characters after leading whitespace or invisible characters).
 
 ### MODULE H: EVIDENCE-BASED MITRE ATT&CK MAPPING
 Map findings strictly using this verified Enterprise ATT&CK allowlist (do not invent IDs or map from isolated keywords):

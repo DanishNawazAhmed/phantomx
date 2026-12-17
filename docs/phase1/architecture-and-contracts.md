@@ -184,12 +184,12 @@ All schemas: `{ timestamps: true }`, camelCase, `mongoose.set('sanitizeFilter', 
     returnPath: { address: String, domain: String },
     textBody:   { type: String, maxlength: 200000 },                 // stored for preview/assistant
     htmlBody:   { type: String, maxlength: 500000 },                 // raw; ONLY ever rendered after DOMPurify in sandboxed iframe
-    urls: [{ href: String, displayText: String, domain: String, mismatch: Boolean }],
-    attachments: [{ filename: String, contentType: String, size: Number, sha256: String }],
+    urls: [{ href: String, displayText: String, domain: String, mismatch: Boolean }], // Phase 8: displayText has bidi controls stripped; href stays raw (evidence, IOC matching)
+    attachments: [{ filename: String, contentType: String, size: Number, sha256: String, hadBidiOverride: Boolean }], // Phase 8: filename has bidi controls stripped; hadBidiOverride = the original name had one
     sizeBytes: Number
   },
   headers: {
-    raw: [{ key: String, value: String }],                           // all headers, order preserved
+    raw: [{ key: String, value: String }],                           // all headers, order preserved, kept raw (bidi controls included: evidence)
     receivedHops: [{ index: Number, from: String, by: String, ip: String, date: Date, raw: String }]
   },
   authResults: {
@@ -284,10 +284,10 @@ All schemas: `{ timestamps: true }`, camelCase, `mongoose.set('sanitizeFilter', 
   userId: { type: ObjectId, required, unique },
   provider: { enum: ['gmail','imap'] },
   emailAddress: String,
-  encryptedCredentials: { type: { iv: String, authTag: String, ciphertext: String }, select: false }, // aes-256-gcm, 12-byte IV
+  encryptedCredentials: { type: { iv: String, authTag: String, ciphertext: String, keyVersion: Number (default 1) }, select: false }, // aes-256-gcm, 12-byte IV, AAD `${userId}:${connectionId}`
   imap: { host: String, port: Number },                              // non-secret IMAP settings
   status: { enum: ['connected','reconnect_required','error'] },
-  lastError: String,
+  lastError: { type: String, maxlength: 64 },                         // short code only, e.g. 'invalid_grant' | 'auth_failed'
   lastSyncedAt: Date
 }
 ```
@@ -296,20 +296,33 @@ All schemas: `{ timestamps: true }`, camelCase, `mongoose.set('sanitizeFilter', 
 ```js
 {
   userId, connectionId,
-  externalMessageId: String,                                          // Gmail id or IMAP UID
+  externalMessageId: String,                                          // Gmail id or IMAP `${uidValidity}:${uid}`
   folder: { enum: ['INBOX','SPAM'] },
-  sender: { name: String, address: String }, subject: String, receivedAt: Date,
+  sender: { name: String, address: String }, subject: String, receivedAt: Date, // subject stored with bidi controls stripped (Phase 8)
   authSummary: { spf: String, dkim: String, dmarc: String },
   localRiskScore: Number,                                             // rules + auth only
   localRiskLevel: String,
   localDetections: [{ ruleId, name, severity }],
-  linkedInvestigationId: { type: ObjectId, ref: 'Investigation', default: null }
+  skippedReason: { enum: ['too_large','parse_failed','deferred', null], default: null }, // 'deferred' = over the 25 MiB per-sync byte budget; Deep Investigate still works
+  linkedInvestigationId: { type: ObjectId, ref: 'Investigation', default: null },
+  syncedAt: Date
 }
 // unique index { userId: 1, folder: 1, externalMessageId: 1 }; raw message is NOT stored (re-fetched on Deep Investigate)
 ```
 
 ### 3.9 Support collections
-- **OAuthState** `{ userId, stateHash, expiresAt (TTL 10 min) }` – CSRF protection for the Gmail callback.
+- **OAuthState** `{ userId, stateHash, codeVerifier (select: false, PKCE S256), expiresAt (TTL 10 min) }` – CSRF protection for the Gmail callback; single use (find-and-delete).
+- **PendingGmailGrant** (Phase 7, security review H1; see `docs/phase7/interfaces.md` §2b) – a Gmail grant parked by the callback until the signed-in user confirms it:
+  ```js
+  {
+    userId: { type: ObjectId, ref: 'User', required, index },        // from the OAuthState row
+    pendingIdHash: { type: String, required, unique },               // sha256(pendingId); pendingId = 32 random bytes, base64url
+    emailAddress: { type: String, maxlength: 320, default: null },   // from Gmail users.getProfile
+    encryptedCredentials: { type: { iv, authTag, ciphertext, keyVersion }, select: false }, // refresh token, AAD `pending:${userId}:${rowId}`
+    expiresAt: { type: Date, required }                              // now + 10 min, TTL index
+  }
+  // toJSON drops encryptedCredentials, userId and pendingIdHash
+  ```
 - **RateLimitHit** – store for `express-rate-limit` on Vercel (TTL = window).
 
 ---
@@ -318,38 +331,62 @@ All schemas: `{ timestamps: true }`, camelCase, `mongoose.set('sanitizeFilter', 
 
 **Conventions**
 - Auth: `Authorization: Bearer <jwt>` (HS256, 2 h expiry, payload `{ sub: userId }`). All routes except `/health`, `/auth/register`, `/auth/login`, `/mailbox/gmail/callback` require it.
-- Errors: `{ "error": { "code": "VALIDATION_ERROR" | "UNAUTHORIZED" | "NOT_FOUND" | "RATE_LIMITED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_EMAIL" | "UNCONFIGURED" | "INTERNAL", "message": "…", "details"?: [...] } }`. Stack traces never returned in production.
+- Errors: `{ "error": { "code": "<CODE>", "message": "…", "details"?: [...] } }`. Stack traces are never returned, except for unexpected 5xx errors when `DEBUG_ERRORS=true` locally (ignored on Vercel and when `NODE_ENV=production`). Codes in use (checked against `backend/src`):
+
+  | Code | Status | Where |
+  |---|---|---|
+  | `VALIDATION_ERROR` | 400 | any Zod body/param/query failure, malformed JSON, IMAP host rejected by the SSRF guard |
+  | `INVALID_EMAIL` | 400 | `parseEmail`: empty, binary or oversize email input (preview, create, mailbox investigate) |
+  | `UNSUPPORTED_EMAIL` | 400 | upload is not a `.eml` file |
+  | `IMAP_LOGIN_FAILED` | 400 | `POST /mailbox/imap/connect`: test login rejected (generic message) |
+  | `FOLDER_NOT_FOUND` | 400 | IMAP mailbox has no `\Junk` (Spam) folder |
+  | `UNAUTHORIZED` | 401 | missing/invalid Bearer, wrong login |
+  | `NOT_FOUND` | 404 | unknown route, not the owner, unknown or expired Gmail pending grant, no mailbox connected |
+  | `EMAIL_TAKEN` | 409 | `POST /auth/register` with an existing email |
+  | `RECONNECT_REQUIRED` | 409 | mailbox grant expired/revoked (Gmail `invalid_grant`) or IMAP login now rejected |
+  | `PAYLOAD_TOO_LARGE` | 413 | body or upload over the cap; mailbox message over `MAX_EML_BYTES` on Deep Investigate |
+  | `RATE_LIMITED` | 429 | any rate limiter, including the two failed-login limiters (§4.9); `RateLimit-Policy` names the limit that fired, e.g. `10;w=900` or `50;w=900` |
+  | `INTERNAL` | 500 | generic unhandled error (the error handler's default) |
+  | `INVESTIGATION_FAILED` | 500 | the investigation pipeline itself failed (TI/AI failures never cause this; they give status `partial`) |
+  | `MAILBOX_UNAVAILABLE` | 502 | Gmail/IMAP unreachable, every Gmail message in a sync failed, or Gmail confirm failed after the grant was consumed |
+  | `UNCONFIGURED` | 503 | mailbox route whose feature (Google OAuth keys / `MAILBOX_ENCRYPTION_KEY`) is off |
+
+  Every generic 500 uses `INTERNAL` (since Phase 8, QA-4, the incident ID allocation failure does too); no other generic 500 code exists.
 - Cross-user access returns **404** (does not reveal existence).
 - Pagination: query `page` (≥1), `limit` (1–100, default 20) → `{ items: [...], page, limit, total }`.
 - Every body/param/query validated by Zod (`.strict()`; unknown keys rejected).
-  - Exception (current code): routes that take **no** query parameters have no query schema, so their query string is **ignored**, not rejected: `GET /settings/integrations`, `GET /settings/scoring`, `GET /reports/:id`, `/reports/:id/pdf`, `/reports/:id/json`, `GET`/`DELETE /assistant/:investigationId/messages`, `GET`/`DELETE /investigations/:id`, plus `/health`, `/auth/me` and `/threat-intel/status`. A strict empty query schema for these is planned for Phase 8 QA.
+  - Routes that take **no** query parameters use a strict empty query schema (`noQuery`, Phase 8 A2), so any extra query parameter → `400 VALIDATION_ERROR`. Exceptions: `GET /mailbox/gmail/callback` accepts extra keys on purpose (Google adds `scope`, `authuser`, `prompt`, …; only `code`, `state` and `error` are read).
+- Caching: every `/api` response carries `Cache-Control: no-store` (Phase 8 A11), because responses hold email content.
 
 ### 4.1 Health & auth
 | Method | Path | Request | Response 2xx |
 |---|---|---|---|
-| GET | `/health` | – | `200 { status: "ok", db: "up"\|"down", version, time }` |
-| POST | `/auth/register` | `{ email, password (10–128, letter+number), displayName }` | `201 { token, user: { id, email, displayName } }` |
-| POST | `/auth/login` | `{ email, password }` | `200 { token, user }` · `401` generic "Invalid email or password" |
+| GET | `/health` | – (strict empty query) | `200 { status: "ok", db: "up"\|"down", time }` — no `version` (Phase 8 A12, avoids fingerprinting); behind the general rate limiter |
+| POST | `/auth/register` | `{ email, password (10–128 chars, letter+number, **at most 72 UTF-8 bytes**), displayName (1–80, bidi controls removed) }` | `201 { token, user: { id, email, displayName } }` · `400 VALIDATION_ERROR` for a password over 72 bytes (bcrypt ignores the rest) · `409 EMAIL_TAKEN` |
+| POST | `/auth/login` | `{ email, password (1–128 chars; **no** byte check, so accounts created before Phase 8 with longer passwords still sign in; the 72-byte rule is register only) }` | `200 { token, user }` · `401` generic "Invalid email or password" · `400 VALIDATION_ERROR` for a malformed body · `429 RATE_LIMITED` from the auth limiter or the failed-login limiters (§4.9): 10 failures per account + IP, or 50 per account across all IPs, in 15 min (unknown emails are counted too, so it reveals nothing); the 429 carries `RateLimit-Policy: 10;w=900` or `50;w=900` |
 | GET | `/auth/me` | – | `200 { user: { id, email, displayName, settings } }` |
 
 ### 4.2 Investigations (Modules A–H)
 | Method | Path | Request | Response |
 |---|---|---|---|
 | POST | `/investigations/preview` | multipart `file` (.eml ≤ MAX_EML_BYTES: 4 MB prod, 5 MB local) **or** JSON `{ rawEmail }` (same cap) | `200 { metadata: { subject, from, to, replyTo, returnPath, date, messageId }, textPreview (first 5 000 chars), hasHtml, urlCount, attachments: [{ filename, contentType, size, sha256 }] }` — parse only, nothing saved, no external calls |
-| POST | `/investigations` | multipart `file` + field `externalLookupConsent` ("true"/"false") **or** JSON `{ rawEmail, externalLookupConsent }` | `201 { investigation: InvestigationDTO }` |
-| GET | `/investigations` | query `page, limit, riskLevel?, feedbackLabel?, q?` (subject/sender text), `sort? = -createdAt` | `200 { items: [InvestigationSummary], page, limit, total }` |
+| POST | `/investigations` | multipart `file` + optional field `externalLookupConsent` ("true"/"false") **or** JSON `{ rawEmail, externalLookupConsent? }` (boolean or "true"/"false"). `externalLookupConsent` is **optional, default `false`** (no TI lookups) | `201 { investigation: InvestigationDTO }` |
+| GET | `/investigations` | query `page, limit, riskLevel?, feedbackLabel?` (a label or `unlabeled`), `status?`, `q?` (subject/sender text), `sort? = -createdAt` | `200 { items: [InvestigationSummary], page, limit, total }` |
 | GET | `/investigations/:id` | – | `200 { investigation: InvestigationDTO }` |
 | DELETE | `/investigations/:id` | – | `204` (also deletes its Iocs, reports, assistant messages, unlinks TriagedMessage) |
 | PUT (not PATCH) | `/investigations/:id/feedback` | `{ label: "confirmed_phishing"\|"false_positive"\|"legitimate"\|"needs_investigation", notes? (≤ 4 000 chars) }` | `200 { feedback: { label, notes, labeledAt } }` · `404` if not the owner (see `docs/phase5/interfaces.md`) |
 
 `InvestigationSummary` = `{ id, incidentId, createdAt, source, subject, fromAddress, riskScore, riskLevel, feedbackLabel, iocCount, status }`.
-`InvestigationDTO` = full schema 3.2 (minus `userId`) + `iocs: Ioc[]`. `htmlBody` is returned raw; the frontend must only render it through DOMPurify inside `<iframe sandbox="" srcDoc>`.
+`InvestigationDTO` = full schema 3.2 (minus `userId`) + `iocs: Ioc[]`, including `email.attachments[].hadBidiOverride`, `email.urls[].displayText` (bidi controls stripped; `href` and `headers.raw` stay raw as evidence), `externalLookupConsent`, `failureReason` (`"pipeline_error"\|"persist_error"\|"timeout"`, set only when `status` is `failed`; cleared if a late pipeline result still finishes as `completed` or `partial` after the stale sweep), `parseStatus` (`"complete"\|"partial"`) and `parseWarnings: [String]`; `threatIntel[]` items never carry `cached` (§4.4). `htmlBody` is returned raw; the frontend must only render it through DOMPurify inside `<iframe sandbox="" srcDoc>`.
+Stale investigations (Phase 8 A1): before `GET /investigations`, `GET /investigations/:id` and `GET /metrics/dashboard` answer, the caller's own investigations still in `processing` and created more than `PROCESSING_STALE_MINUTES` (default 5) ago are set to `status: "failed"`, `failureReason: "timeout"` (range 2–1440, at most once a minute per user per instance; a failed sweep never blocks the read). If the pipeline still finishes afterwards, its result wins and `failureReason` is removed.
 
 ### 4.3 IOCs (Module G)
 | Method | Path | Request | Response |
 |---|---|---|---|
 | GET | `/iocs` | query `page, limit, type?, reputationStatus?, q?, investigationId?` | `200 { items: [Ioc], page, limit, total }` |
-| GET | `/iocs/export` | query `format=json\|csv` (default `csv`), `defanged=true\|false` (default `true`), same filters | file download `phantomx-iocs-YYYYMMDD.<format>`, max 5 000 rows; header `X-PhantomX-Export-Truncated: true\|false`. CSV cells starting with `= + - @` (and tab/CR) are prefixed with `'`. JSON body = `{ exportedAt, defanged, count, truncated, items: [Ioc] }`, items have no separate `defangedValue`; `value` and `evidence` are defanged when `defanged=true`, raw when `false` |
+| GET | `/iocs/export` | query `format=json\|csv` (default `csv`), `defanged=true\|false` (default `true`), same filters | file download `phantomx-iocs-YYYYMMDD.<format>`, max 5 000 rows; header `X-PhantomX-Export-Truncated: true\|false`. CSV cells starting with `= + - @` (ASCII or full-width), tab, CR or LF are prefixed with `'`; so are cells that start that way after NFKC folding (small-form variants such as U+FE62/FE63/FE66/FE6B) and after removing leading whitespace or invisible format characters (NBSP, U+3000, ZWNJ). Bidi controls are removed from every cell. JSON body = `{ exportedAt, defanged, count, truncated, items: [Ioc] }`, items have no separate `defangedValue`; `value` and `evidence` are defanged when `defanged=true`, raw when `false` |
+
+`Ioc` (API shape, `GET /iocs`) = `{ id, investigationId, value, defangedValue, type, sourceLocation, reputationStatus, confidence, evidence, createdAt, updatedAt }`.
 
 ### 4.4 Threat intelligence (Module E)
 | Method | Path | Request | Response |
@@ -369,9 +406,9 @@ All schemas: `{ timestamps: true }`, camelCase, `mongoose.set('sanitizeFilter', 
 | `TI_DAILY_BUDGET_VIRUSTOTAL` | `400` | all users (VT free tier: 500/day) |
 | `TI_DAILY_BUDGET_ABUSEIPDB` | `900` | all users (AbuseIPDB free tier: 1 000/day) |
 | `TI_DAILY_BUDGET_URLHAUS` | `5000` | all users |
-| `TI_USER_DAILY_PROVIDER_CALLS` | `100` | per user, manual `POST /threat-intel/lookup` only |
+| `TI_USER_DAILY_PROVIDER_CALLS` | `100` | per user: manual `POST /threat-intel/lookup` **and** the lookups of the user's own investigations (upload, paste and mailbox Deep Investigate; Phase 8 A4) |
 
-When a budget is exhausted the record gets `status: "rate_limited"` with `stats.reason: "daily_budget"` (deployment budget) or `"user_daily_budget"` (per-user budget), never `clean`, and the investigation becomes `partial`. `0` means no requests to that provider. If MongoDB errors while connected, the budget check fails closed (denied).
+These four are parsed in `config/env.js` (an invalid value falls back to the default instead of stopping the server). When a budget is exhausted the record gets `status: "rate_limited"` with `stats.reason: "daily_budget"` (deployment budget) or `"user_daily_budget"` (per-user budget), never `clean`, and the investigation becomes `partial`. `0` means no requests to that provider. If MongoDB errors while connected, the budget check fails closed (denied).
 
 ### 4.5 AI SOC Assistant (Module I)
 | Method | Path | Request | Response |
@@ -389,13 +426,13 @@ When a budget is exhausted the record gets `status: "rate_limited"` with `stats.
 | GET | `/reports/:id/pdf` | – | `application/pdf` attachment `PHX-…pdf` (pdfkit) |
 | GET | `/reports/:id/json` | – | `application/json` attachment |
 
-`IncidentReport` (API shape) = `{ id, investigationId, incidentId, riskLevel, generatedAt, report, createdAt, updatedAt }` (schema 3.5 plus a top-level `riskLevel` copy, minus `userId`). The `report` body (also the `/json` download) additionally carries `aiSummary`: `null` unless the AI analysis completed, otherwise `{ label: "AI-generated (Gemini). Hypothesis, not verified evidence.", summary, recommendedInvestigationSteps, recommendedContainmentActions, evidenceVsHypothesisNotes }` (all text defanged).
+`IncidentReport` (API shape) = `{ id, investigationId, incidentId, riskLevel, generatedAt, report, createdAt, updatedAt }` (schema 3.5 plus a top-level `riskLevel` copy, minus `userId`). The `report` body (also the `/json` download) additionally carries `reportVersion` (currently `1`), `investigationCreatedAt`, `investigationStatus`, `disclaimers: [String]`, `notice` ("Recommended" steps are suggestions; PhantomX executed nothing) and `aiSummary`: `null` unless the AI analysis completed, otherwise `{ label: "AI-generated (Gemini). Hypothesis, not verified evidence.", summary, recommendedInvestigationSteps, recommendedContainmentActions, evidenceVsHypothesisNotes }` (all text defanged).
 
 ### 4.7 Metrics & settings (Modules K, F, Settings page)
 | Method | Path | Request | Response |
 |---|---|---|---|
 | GET | `/metrics/dashboard` | query `days? = 30` (1–365) | `200 { days, totals: { analyzed, confirmedPhishing, legitimate, falsePositives, falseNegatives, needsInvestigation }, precision, detectionRate, averageRiskScore, riskDistribution: [{ riskLevel, count }], dailyCounts: [{ date, count }], recentInvestigations: [InvestigationSummary×5], recentIocs: [Ioc×8, without value] }` — precision/detectionRate are `null` when their denominator is 0. `recentIocs` items deliberately omit the raw `value` and carry defanged `evidence`; the frontend must display `defangedValue` |
-| GET | `/settings/integrations` | – | `200 { integrations: [{ key: "gemini"\|"virustotal"\|"urlhaus"\|"abuseipdb"\|"gmailOAuth"\|"mailboxEncryption", configured: bool, detail }] }` — booleans only, never key values |
+| GET | `/settings/integrations` | – | `200 { integrations: [{ key: "gemini"\|"virustotal"\|"urlhaus"\|"abuseipdb"\|"gmailOAuth"\|"mailboxEncryption", configured: bool, detail }], geminiModel }` — booleans only, never key values; `geminiModel` is the configured model name (`GEMINI_MODEL`) |
 | GET | `/settings/scoring` | – | `200 { defaults, overrides, effective }` |
 | PUT | `/settings/scoring` | `{ categoryCaps?, ruleWeights?, bands?, aiModifierEnabled? }` (bounded ranges) | `200 { effective }` |
 | PUT | `/settings/preferences` | `{ externalLookupDefault }` | `200 { settings }` |
@@ -407,15 +444,24 @@ Metric definitions (as implemented in `backend/src/services/metrics/computeMetri
 |---|---|---|---|
 | GET | `/mailbox/status` | – | `200 { configured: { gmail: bool, imap: bool }, connection: null \| { provider, emailAddress, status, lastSyncedAt } }` |
 | GET | `/mailbox/gmail/auth-url` | – | `200 { url }` (scope `gmail.readonly` only, `access_type=offline`, `prompt=consent`, random `state` stored hashed in OAuthState) · `503 UNCONFIGURED` if Google keys / encryption key missing |
-| GET | `/mailbox/gmail/callback` | query `code, state` (no Bearer; user identified via state) | `302` → `${FRONTEND_URL}/mailbox?connected=gmail` or `?error=<code>` |
-| POST | `/mailbox/imap/connect` | `{ host, port (993 default), username, appPassword }` | `200 { connection }` after a test login; port **993 only** (TLS), host must resolve to a **public** IP (SSRF guard: private/loopback/link-local ranges rejected); app password encrypted, never returned |
-| DELETE | `/mailbox` | – | `204` (revokes Google token when Gmail, deletes encrypted credentials + triage rows) |
-| POST | `/mailbox/sync` | `{ folder: "INBOX"\|"SPAM", limit: 1–50 (default 20) }` | `200 { synced, items: [TriagedMessage] }` · `409 { error.code: "RECONNECT_REQUIRED" }` on `invalid_grant` — **zero TI / Gemini calls** |
-| GET | `/mailbox/messages` | query `folder?, page, limit` | `200 { items: [TriagedMessage] sorted by localRiskScore desc, … }` |
-| POST | `/mailbox/messages/:externalId/investigate` | `{ folder, externalLookupConsent: boolean }` | `201 { investigation: InvestigationDTO }` (links TriagedMessage) |
+| GET | `/mailbox/gmail/callback` | query `code, state` (or `error`) from Google; extra keys allowed (no Bearer; user identified via the single-use state; code exchanged with PKCE S256) | `302` → `${FRONTEND_URL}/mailbox#pending=<pendingId>` on success (a URL **fragment**, so the id never reaches server logs or a Referer; **no connection is created yet**, see the three routes below) · `302` → `${FRONTEND_URL}/mailbox?error=<code>` with code ∈ `invalid_state \| access_denied \| exchange_failed \| unconfigured`. Always a redirect, never JSON; `Cache-Control: no-store`, `Referrer-Policy: no-referrer` |
+| POST | `/mailbox/gmail/pending` | `{ pendingId }` (string ≤ 64, strict) | `200 { emailAddress, expiresAt }` (preview for the confirm card) · `404 NOT_FOUND` if unknown, expired or another user's (that row is deleted, never revealed) |
+| POST | `/mailbox/gmail/confirm` | `{ pendingId }` | `200 { connection }` (single use, atomic find-and-delete, then connect/reconnect) · `404 NOT_FOUND` as above · `502 MAILBOX_UNAVAILABLE` if connecting fails after the grant was consumed (the grant is then revoked) |
+| POST | `/mailbox/gmail/discard` | `{ pendingId }` | `204` always (deletes the caller's pending grant if any) |
+| POST | `/mailbox/imap/connect` | `{ host, port (993 default), username, appPassword }` | `200 { connection }` after a test login · `400 IMAP_LOGIN_FAILED` (generic message, no server banner); port **993 only** (TLS), host must resolve to a **public** IP (SSRF guard: private/loopback/link-local ranges rejected); app password encrypted, never returned |
+| DELETE | `/mailbox` | – | `204` (revokes Google token when Gmail, deletes encrypted credentials, triage rows, OAuth states and the caller's pending Gmail grants). Not behind the feature flag: works even when the server keys are removed |
+| POST | `/mailbox/sync` | `{ folder: "INBOX"\|"SPAM", limit: 1–50 (default 20) }` | `200 { synced, failed, items: [TriagedMessage] }` (`failed` = Gmail messages that could not be fetched; always `0` for IMAP) · `409 RECONNECT_REQUIRED` on `invalid_grant` / rejected IMAP login · `400 FOLDER_NOT_FOUND` (IMAP, no Junk folder) · `502 MAILBOX_UNAVAILABLE` if the mailbox is unreachable or every Gmail message failed · `404` if no mailbox is connected — **zero TI / Gemini calls**; at most 25 MiB downloaded per sync |
+| GET | `/mailbox/messages` | query `folder?, page, limit (1–50, default 20)` | `200 { items: [TriagedMessage], page, limit, total }`, sorted by `localRiskScore` desc (nulls last), then `receivedAt` desc |
+| POST | `/mailbox/messages/:externalId/investigate` | `{ folder, externalLookupConsent: boolean }` (both required here) | `201 { investigation: InvestigationDTO }` (links TriagedMessage) · `200 { investigation }` if already linked and the investigation still exists · `413 PAYLOAD_TOO_LARGE` if the message is over `MAX_EML_BYTES` |
+
+Every mailbox route except `GET /mailbox/status`, `DELETE /mailbox` and the callback answers `503 UNCONFIGURED` when its feature is off (Gmail routes need Google OAuth keys + `MAILBOX_ENCRYPTION_KEY`; IMAP, sync and messages need `MAILBOX_ENCRYPTION_KEY`). `pending`, `confirm` and `discard` share the `gmailAuthUrl` limiter (20 per 15 min).
+
+`connection` = `{ provider, emailAddress, status: "connected"\|"reconnect_required"\|"error", lastSyncedAt }` (never credentials or tokens).
+`TriagedMessage` (API shape) = `{ id, externalMessageId, folder, sender: { name, address }, subject, receivedAt, authSummary: { spf, dkim, dmarc }, localRiskScore, localRiskLevel, localDetections: [{ ruleId, name, severity }], skippedReason: null \| "too_large" \| "parse_failed" \| "deferred", linkedInvestigationId, syncedAt }`. `subject` is stored with bidi controls stripped (Phase 8, review F6). Skipped rows have `localRiskScore: null`; `deferred` means the message was over the per-sync byte budget, and Deep Investigate still works on it.
 
 ### 4.9 Rate limits (per IP + per user where authenticated, 15-min window)
-auth 10 · investigations/preview 30 · investigations create 20 · threat-intel lookup 20 · assistant messages 30 · mailbox sync 10 · everything else 300.
+auth 10 · investigations/preview 30 · investigations create 20 · threat-intel lookup 20 · assistant messages 30 · mailbox sync 10 · IMAP connect 10 · Gmail auth-url/pending/confirm/discard 20 · everything else 300 (including `/health`).
+Plus two failed-login limiters on `/auth/login`, mounted after body validation and counting **failures only** (any 4xx/5xx; successful logins don't count; unknown emails count the same): account + client IP 10 per 15 min (`RateLimit-Policy: 10;w=900`), and an account-wide ceiling of 50 per 15 min across all IPs (`50;w=900`) → `429 RATE_LIMITED`. One attacker IP therefore cannot lock the real user out. The account key is an HMAC-SHA256 of the normalised (trimmed, lower-case) email, keyed with a value derived from `JWT_SECRET`, so counters reveal no addresses. Counters live in MongoDB (`RateLimitHit`, shared by all serverless instances); `RATE_LIMIT_STORE=memory` is a local-only opt-out, ignored on Vercel and with `NODE_ENV=production`.
 
 ---
 
@@ -426,7 +472,7 @@ auth 10 · investigations/preview 30 · investigations create 20 · threat-intel
 NODE_ENV=development
 PORT=5000
 MONGODB_URI=            # required
-JWT_SECRET=             # required, ≥32 chars
+JWT_SECRET=             # required: always generate it (node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"); ≥32 chars, placeholders and predictable values are rejected at startup; on Vercel/production also words secret/test/password/jwt/qwerty and runs of 6+ sequential, keyboard or repeated characters
 JWT_EXPIRES_IN=2h
 CORS_ORIGIN=http://localhost:5173
 FRONTEND_URL=http://localhost:5173
@@ -438,7 +484,11 @@ ABUSEIPDB_API_KEY=
 TI_DAILY_BUDGET_VIRUSTOTAL=400     # deployment-wide, per UTC day (see §4.4)
 TI_DAILY_BUDGET_ABUSEIPDB=900
 TI_DAILY_BUDGET_URLHAUS=5000
-TI_USER_DAILY_PROVIDER_CALLS=100   # per user, manual lookups only
+TI_USER_DAILY_PROVIDER_CALLS=100   # per user: manual lookups + the user's investigations
+PROCESSING_STALE_MINUTES=5         # 2–1440; older `processing` investigations are swept to failed/timeout
+DEBUG_ERRORS=                      # true = stack traces in 5xx bodies, local only (ignored on Vercel/production)
+TRUST_PROXY=                       # false or 1–10 proxy hops; unset = 1 on Vercel, else false; false is ignored on Vercel (1, startup warning)
+RATE_LIMIT_STORE=                  # mongo (default) | memory (local only, ignored on Vercel and in production)
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_REDIRECT_URI=http://localhost:5000/api/mailbox/gmail/callback

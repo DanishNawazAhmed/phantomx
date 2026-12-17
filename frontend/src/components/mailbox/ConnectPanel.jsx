@@ -2,7 +2,7 @@
 import { useId, useState } from 'react';
 import { Mail, Server, Unplug } from 'lucide-react';
 import { api } from '../../services/api.js';
-import { Badge, Button, Card, ConfirmButton, ErrorState, Field, Input, Notice } from '../ui.jsx';
+import { Badge, Button, Card, ConfirmButton, ErrorState, Field, Input, Iso, Notice } from '../ui.jsx';
 import { formatDate } from '../../lib/format.js';
 
 export const GOOGLE_AUTH_PREFIX = 'https://accounts.google.com/';
@@ -207,11 +207,11 @@ export function ConnectionCard({ connection, configured, onDisconnected, onConne
   return (
     <Card title="Connected mailbox" actions={<ConfirmButton icon={Unplug} confirmLabel="Disconnect and delete triage" loading={busy} onConfirm={disconnect}>Disconnect</ConfirmButton>}>
       <div className="flex flex-col gap-4">
-        <dl className="grid grid-cols-[7rem_1fr] gap-y-2 text-sm">
+        <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-y-2 text-sm">
           <dt className="text-slate-500">Provider</dt>
           <dd className="text-slate-200">{PROVIDER[connection.provider] ?? connection.provider}</dd>
           <dt className="text-slate-500">Address</dt>
-          <dd className="break-all text-slate-200">{connection.emailAddress || '—'}</dd>
+          <dd className="break-all text-slate-200"><Iso>{connection.emailAddress}</Iso></dd>
           <dt className="text-slate-500">Status</dt>
           <dd><Badge tone={STATUS_TONE[connection.status] ?? 'neutral'} dot>{STATUS_TEXT[connection.status] ?? connection.status}</Badge></dd>
           <dt className="text-slate-500">Last synced</dt>

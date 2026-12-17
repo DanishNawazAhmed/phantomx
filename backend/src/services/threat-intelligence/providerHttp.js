@@ -10,13 +10,22 @@
  * - Never logs or returns API keys, request headers or raw error messages
  *   (an error message could echo a request detail).
  */
+import mongoose from 'mongoose';
+import { RateLimitHit } from '../../models/RateLimitHit.js';
 import { logger } from '../../utils/logger.js';
 
 export const PER_REQUEST_TIMEOUT_MS = 8000;
 
 const VERDICTS = new Set(['malicious', 'suspicious', 'clean', 'unknown']);
-const rateLimitedAt = new Map(); // provider -> last 429 time (per instance)
+// Phase 8 A5: "recently rate limited" is shared through MongoDB (one RateLimitHit
+// document per provider, `tirl:<provider>`, expiring through the TTL index on
+// resetAt), so every serverless instance reports the same value. The in-memory
+// map is kept as a fallback for when MongoDB is not connected (scripts, unit tests).
+const rateLimitedAt = new Map(); // provider -> last 429 time (this instance)
 export const RECENT_RATE_LIMIT_MS = 15 * 60 * 1000;
+const SHARED_QUERY_MAX_MS = 1000;
+const sharedKey = (provider) => `tirl:${provider}`;
+const dbReady = () => mongoose.connection.readyState === 1;
 
 /** Build a TiRecord. Non-ok/not_found statuses always get verdict 'unknown'. */
 export function makeRecord(provider, indicator, indicatorType, status, verdict = 'unknown', stats = {}) {
@@ -44,13 +53,49 @@ function isAbort(err) {
   return err?.name === 'TimeoutError' || err?.name === 'AbortError';
 }
 
-export function noteRateLimited(provider) {
-  rateLimitedAt.set(provider, Date.now());
+/**
+ * Remember a provider 429 or an exhausted daily budget for RECENT_RATE_LIMIT_MS.
+ * Never throws; the shared write is best effort. `provider` is always one of the
+ * fixed provider names, never request input.
+ */
+export async function noteRateLimited(provider, now = Date.now()) {
+  rateLimitedAt.set(provider, now);
+  if (!dbReady()) return;
+  try {
+    await RateLimitHit.collection.updateOne(
+      { _id: sharedKey(provider) },
+      { $set: { hits: 1, resetAt: new Date(now + RECENT_RATE_LIMIT_MS) } },
+      { upsert: true, maxTimeMS: SHARED_QUERY_MAX_MS }
+    );
+  } catch (err) {
+    logger.warn('Could not record provider rate limit', { provider, name: err?.name });
+  }
 }
 
+/** This instance only (synchronous). */
 export function recentlyRateLimited(provider, now = Date.now()) {
   const t = rateLimitedAt.get(provider);
   return t !== undefined && now - t < RECENT_RATE_LIMIT_MS;
+}
+
+/**
+ * Shared across instances: true when any instance saw a 429 or an exhausted
+ * daily budget for `provider` in the last 15 minutes. Falls back to this
+ * instance's memory when MongoDB is not connected or the read fails.
+ */
+export async function recentlyRateLimitedShared(provider, now = Date.now()) {
+  if (recentlyRateLimited(provider, now)) return true;
+  if (!dbReady()) return false;
+  try {
+    // resetAt is compared here because the TTL monitor deletes expired documents only about once a minute.
+    const doc = await RateLimitHit.collection.findOne(
+      { _id: sharedKey(provider), resetAt: { $gt: new Date(now) } },
+      { projection: { _id: 1 }, maxTimeMS: SHARED_QUERY_MAX_MS }
+    );
+    return Boolean(doc);
+  } catch {
+    return false;
+  }
 }
 
 /** Test helper. */
@@ -78,7 +123,7 @@ export async function callProvider({ provider, url, init = {}, signal, timeoutMs
 
   if (res.status !== 200) {
     const status = statusForHttp(res.status);
-    if (status === 'rate_limited') noteRateLimited(provider);
+    if (status === 'rate_limited') await noteRateLimited(provider);
     try { await res.body?.cancel(); } catch { /* ignore */ }
     if (status !== 'not_found') logger.warn('Threat intel request failed', { provider, status, reason: `http_${res.status}` });
     return { ok: false, status, reason: `http_${res.status}` };

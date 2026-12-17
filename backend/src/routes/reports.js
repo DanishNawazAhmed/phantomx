@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { validate } from '../middleware/validate.js';
+import { validate, noQuery } from '../middleware/validate.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { makeLimiter } from '../middleware/rateLimiters.js';
 import { createReportBodySchema, listReportsQuerySchema, reportIdParams } from '../validators/reports.js';
@@ -16,10 +16,10 @@ const REPORT_RENDER_LIMIT = 60;
 export function reportsRouter() {
   const r = Router();
   const renderLimiter = makeLimiter('reportRender', REPORT_RENDER_LIMIT);
-  r.post('/', requireAuth, renderLimiter, validate({ body: createReportBodySchema }), asyncHandler(reports.createReport));
+  r.post('/', requireAuth, renderLimiter, noQuery, validate({ body: createReportBodySchema }), asyncHandler(reports.createReport));
   r.get('/', requireAuth, validate({ query: listReportsQuerySchema }), asyncHandler(reports.listReports));
-  r.get('/:id', requireAuth, validate({ params: reportIdParams }), asyncHandler(reports.getReport));
-  r.get('/:id/pdf', requireAuth, renderLimiter, validate({ params: reportIdParams }), asyncHandler(reports.getReportPdf));
-  r.get('/:id/json', requireAuth, validate({ params: reportIdParams }), asyncHandler(reports.getReportJson));
+  r.get('/:id', requireAuth, noQuery, validate({ params: reportIdParams }), asyncHandler(reports.getReport));
+  r.get('/:id/pdf', requireAuth, renderLimiter, noQuery, validate({ params: reportIdParams }), asyncHandler(reports.getReportPdf));
+  r.get('/:id/json', requireAuth, noQuery, validate({ params: reportIdParams }), asyncHandler(reports.getReportJson));
   return r;
 }

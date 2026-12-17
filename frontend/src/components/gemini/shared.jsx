@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../services/api.js';
 import { useApi } from '../../hooks/useApi.js';
 import { Badge, Button, Field, Select } from '../ui.jsx';
-import { label } from '../../lib/format.js';
+import { label, stripBidi } from '../../lib/format.js';
 
 export const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
@@ -29,8 +29,9 @@ export function defangText(s) {
 const SHORT = 70;
 const shorten = (s, n = SHORT) => (s && s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+/** Plain-text label for <option> (no <bdi> allowed there): bidi controls are stripped and the subject comes last (D-03). */
 export function investigationLabel(inv) {
-  return `${inv.incidentId ?? inv.id} · ${shorten(inv.subject) || '(no subject)'}`;
+  return `${inv.incidentId ?? inv.id} · ${shorten(stripBidi(inv.subject)) || '(no subject)'}`;
 }
 
 /** Investigation picker for the Assistant and Reports pages (newest 100 investigations). */

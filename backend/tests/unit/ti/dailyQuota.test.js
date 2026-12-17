@@ -116,7 +116,7 @@ describe('ti/dailyQuota (mongodb-memory-server)', () => {
     expect(tiBudget.skipped).toContainEqual({ indicator: 'https://phx-q1.top/', reason: 'daily_budget_virustotal' });
     // URLhaus has its own budget and still answers.
     expect(threatIntel.filter((r) => r.provider === 'urlhaus').every((r) => r.status === 'not_found')).toBe(true);
-    expect(getProviderStatus().providers.find((p) => p.provider === 'virustotal').recentRateLimited).toBe(true);
+    expect((await getProviderStatus()).providers.find((p) => p.provider === 'virustotal').recentRateLimited).toBe(true);
   });
 
   it('runThreatIntel: cache hits do not use the daily budget', async () => {

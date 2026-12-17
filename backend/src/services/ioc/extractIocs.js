@@ -26,6 +26,7 @@
 import { defang } from './defang.js';
 import { isPublicIPv4, normalizeIPv4, isValidIPv4, classifyUrlHost } from './ipFilters.js';
 import { parseReceivedHops } from '../email/receivedHops.js';
+import { stripBidi } from '../../utils/bidi.js';
 
 export const MAX_IOCS = 500;
 export const EVIDENCE_MAX = 300;
@@ -169,7 +170,10 @@ function createCollector() {
   return {
     items,
     full: () => items.length >= MAX_IOCS,
-    add(type, value, sourceLocation, confidence, evidence) {
+    add(type, rawValue, sourceLocation, confidence, rawEvidence) {
+      // Phase 8 A8 (D-03): bidi controls never reach a stored IOC value or its evidence.
+      const value = stripBidi(rawValue);
+      const evidence = stripBidi(rawEvidence);
       if (!value || items.length >= MAX_IOCS) return false;
       const key = `${type}\u0000${value}`;
       if (seen.has(key)) return false;

@@ -112,5 +112,5 @@ export async function lookup(req, res) {
 
 /** GET /threat-intel/status — configured flags only, never key values. */
 export async function status(_req, res) {
-  res.json(getProviderStatus());
+  res.json(await getProviderStatus());
 }

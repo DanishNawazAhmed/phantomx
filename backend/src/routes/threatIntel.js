@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { validate } from '../middleware/validate.js';
+import { validate, noQuery } from '../middleware/validate.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { makeLimiter } from '../middleware/rateLimiters.js';
 import { listThreatIntelQuerySchema, lookupBodySchema } from '../validators/threatIntel.js';
@@ -11,7 +11,7 @@ export function threatIntelRouter() {
   const r = Router();
   const lookupLimiter = makeLimiter('tiLookup');
   r.get('/', requireAuth, validate({ query: listThreatIntelQuerySchema }), asyncHandler(ti.listThreatIntel));
-  r.post('/lookup', requireAuth, lookupLimiter, validate({ body: lookupBodySchema }), asyncHandler(ti.lookup));
-  r.get('/status', requireAuth, asyncHandler(ti.status));
+  r.post('/lookup', requireAuth, lookupLimiter, noQuery, validate({ body: lookupBodySchema }), asyncHandler(ti.lookup));
+  r.get('/status', requireAuth, noQuery, asyncHandler(ti.status));
   return r;
 }

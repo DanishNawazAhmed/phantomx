@@ -135,10 +135,11 @@ function worstVerdictByIndicator(threatIntel) {
  * @param {object} [args.settings] User.settings.scoring (plain object or Map values)
  * @param {number} [args.maxBytes] upload size limit passed to parseEmail
  * @param {'upload'|'paste'|'mailbox'} args.source
+ * @param {string} [args.userId] owner; TI lookups count against this user's daily cap (Phase 8 A4)
  * @param {object} [deps] injected steps, used by tests; defaults load the real modules
  * @returns {Promise<{ investigation: object, iocs: object[] }>}
  */
-export async function runInvestigation({ input, consent = false, settings, maxBytes, source } = {}, deps = {}) {
+export async function runInvestigation({ input, consent = false, settings, maxBytes, source, userId } = {}, deps = {}) {
   if (!SOURCES.has(source)) throw new TypeError(`runInvestigation: source must be one of ${[...SOURCES].join(', ')}`);
   const externalLookupConsent = consent === true;
 
@@ -155,7 +156,7 @@ export async function runInvestigation({ input, consent = false, settings, maxBy
   if (externalLookupConsent) {
     const runThreatIntel = deps.runThreatIntel ?? await loadOptional('../threat-intelligence/index.js', 'runThreatIntel');
     const result = runThreatIntel
-      ? await withDeadline(() => runThreatIntel({ parsed, auth, rules, iocs, consent: true }), deps.tiTimeoutMs ?? TI_TIMEOUT_MS)
+      ? await withDeadline(() => runThreatIntel({ parsed, auth, rules, iocs, consent: true, ...(userId ? { userId: String(userId) } : {}) }), deps.tiTimeoutMs ?? TI_TIMEOUT_MS)
       : { ok: false, reason: 'module_missing' };
     if (result.ok && result.value && Array.isArray(result.value.threatIntel)) {
       threatIntel = result.value.threatIntel;

@@ -2,6 +2,7 @@
 // This module must never import or call threat intelligence, Gemini or fetch: syncing a mailbox
 // sends nothing to any third party (tested in tests/integration/mailbox.test.js).
 import { parseEmail } from '../email/parseEmail.js';
+import { stripBidi } from '../../utils/bidi.js';
 import { analyzeAuth, parseAuthenticationResults, orgDomain, normalizeDomain } from '../email/authForensics.js';
 import { rawHeaderList, headerValues } from '../email/receivedHops.js';
 import { runRules } from '../detection/runRules.js';
@@ -87,7 +88,7 @@ export async function triageRaw(raw, { maxBytes, settings, trustedAuthservIds: f
   const ar = auth.authResults ?? {};
   return {
     sender: { name: cut(parsed.from?.name, MAX_NAME), address: cut(parsed.from?.address, MAX_NAME) },
-    subject: cut(parsed.subject, MAX_SUBJECT),
+    subject: cut(stripBidi(parsed.subject), MAX_SUBJECT), // review F6: no bidi controls in the stored subject
     date: parsed.date ?? null,
     authSummary: { spf: ar.spf?.result ?? 'unknown', dkim: dkimSummary(ar.dkim), dmarc: ar.dmarc?.result ?? 'unknown' },
     localRiskScore: score.riskScore,

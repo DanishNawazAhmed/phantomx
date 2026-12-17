@@ -6,7 +6,7 @@ import { api } from '../services/api.js';
 import { useApi } from '../hooks/useApi.js';
 import {
   PageHeader, Card, Button, Badge, AsyncView, EmptyState, ErrorState, Notice, Pagination,
-  Field, Input, Select, Table, Th, Td, Mono
+  Field, Input, Iso, Select, Table, Th, Td, Mono
 } from '../components/ui.jsx';
 import { TI_PROVIDERS, TI_VERDICTS, label, verdictTone } from '../lib/format.js';
 import { InvestigationLinks, TiStatus, statsSummary, detailLines, defangText } from '../components/gemini/shared.jsx';
@@ -66,13 +66,13 @@ function ResultsTable({ rows, showInvestigations = false }) {
         {rows.map((r) => (
           <tr key={`${r.provider}:${r.indicatorType}:${r.indicator}`}>
             <Td>
-              <Mono>{defangText(r.indicator)}</Mono>
+              <Mono><Iso>{defangText(r.indicator)}</Iso></Mono>
               <span className="mt-0.5 block text-xs text-slate-500">{label(r.indicatorType)}</span>
             </Td>
             <Td>{label(r.provider)}</Td>
             <Td><TiStatus status={r.status} stats={r.stats} /></Td>
             <Td><Badge tone={verdictTone(r.verdict)}>{label(r.verdict)}</Badge></Td>
-            <Td><span className="text-xs text-slate-400">{statsSummary(r.stats) || '—'}</span></Td>
+            <Td><span className="text-xs text-slate-400"><Iso>{statsSummary(r.stats)}</Iso></span></Td>
             {showInvestigations && <Td><InvestigationLinks ids={r.investigationIds} /></Td>}
           </tr>
         ))}
@@ -112,7 +112,7 @@ function LookupCard() {
   return (
     <Card title="Manual lookup">
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-        <div className="grid gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-end">
+        <div className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-end">
           <Field id={typeId} label="Indicator type">
             <Select id={typeId} value={indicatorType} onChange={(e) => setIndicatorType(e.target.value)} options={TI_TYPES} />
           </Field>
@@ -132,8 +132,8 @@ function LookupCard() {
         <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <legend className="mb-1 text-xs font-medium text-slate-300">Providers (none selected = all that support the type)</legend>
           {TI_PROVIDERS.map((p) => (
-            <label key={p} className="flex items-center gap-2 text-sm text-slate-300">
-              <input type="checkbox" className="accent-blue-500" checked={providers.includes(p)} onChange={(e) => toggleProvider(p, e.target.checked)} />
+            <label key={p} className="flex items-center gap-2 text-sm text-slate-300 max-lg:min-h-10">
+              <input type="checkbox" className="accent-blue-500 max-lg:h-5 max-lg:w-5" checked={providers.includes(p)} onChange={(e) => toggleProvider(p, e.target.checked)} />
               {label(p)}
             </label>
           ))}
@@ -179,7 +179,7 @@ function RecordsCard() {
   return (
     <Card title="Threat intelligence records">
       <form
-        className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,10rem))_1fr_auto] lg:items-end"
+        className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,10rem))_minmax(0,1fr)_auto] lg:items-end"
         onSubmit={(e) => { e.preventDefault(); setFilter('q', qDraft.trim()); }}
       >
         <Field id={providerId} label="Provider">

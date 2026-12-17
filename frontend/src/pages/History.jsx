@@ -4,9 +4,9 @@ import { ExternalLink, FileSearch, Search, Trash2 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useApi } from '../hooks/useApi.js';
 import {
-  AsyncView, Badge, Button, ButtonLink, Card, ConfirmButton, EmptyState, ErrorState, Input, PageHeader, Pagination, RiskBadge, Select, Table, Td, Th
+  AsyncView, Badge, Button, ButtonLink, Card, ConfirmButton, EmptyState, ErrorState, Input, Iso, PageHeader, Pagination, RiskBadge, Select, Table, Td, Th
 } from '../components/ui.jsx';
-import { FEEDBACK_LABELS, RISK_LEVELS, feedbackTone, formatDate, label } from '../lib/format.js';
+import { FEEDBACK_LABELS, RISK_LEVELS, feedbackTone, formatDate, label, stripBidi } from '../lib/format.js';
 
 const LIMIT = 20;
 const SORT_OPTIONS = [
@@ -103,10 +103,10 @@ export default function History() {
                 <tbody>
                   {d.items.map((i) => (
                     <tr key={i.id} className="hover:bg-panel-2/60">
-                      <Td><Link to={`/investigations/${i.id}`} className="whitespace-nowrap font-mono text-xs text-info hover:underline">{i.incidentId}</Link></Td>
+                      <Td><Link to={`/investigations/${i.id}`} className="whitespace-nowrap font-mono text-xs text-info hover:underline max-lg:inline-flex max-lg:min-h-10 max-lg:items-center">{i.incidentId}</Link></Td>
                       <Td className="max-w-xs">
-                        <p className="truncate text-slate-200" title={i.subject}>{i.subject || '(no subject)'}</p>
-                        <p className="truncate font-mono text-xs text-slate-500">{i.fromAddress || '—'}</p>
+                        <p className="truncate text-slate-200" title={stripBidi(i.subject) || undefined}><Iso fallback="(no subject)">{i.subject}</Iso></p>
+                        <p className="truncate font-mono text-xs text-slate-500"><Iso>{i.fromAddress}</Iso></p>
                       </Td>
                       <Td>{i.riskLevel ? <RiskBadge level={i.riskLevel} score={i.riskScore} /> : '—'}</Td>
                       <Td>{i.feedbackLabel ? <Badge tone={feedbackTone(i.feedbackLabel)}>{label(i.feedbackLabel)}</Badge> : <span className="text-xs text-slate-500">Unlabelled</span>}</Td>

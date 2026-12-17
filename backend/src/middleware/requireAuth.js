@@ -13,7 +13,8 @@ export function signToken(userId) {
 /** Require a valid Bearer JWT for an existing user; sets req.user = { id }. */
 export const requireAuth = asyncHandler(async (req, _res, next) => {
   const header = req.get('authorization') ?? '';
-  const match = /^Bearer ([A-Za-z0-9._-]+)$/.exec(header);
+  // Phase 8 A15 (D-15): the auth scheme is case-insensitive (RFC 7235); the token itself is not.
+  const match = /^[Bb][Ee][Aa][Rr][Ee][Rr] ([A-Za-z0-9._-]+)$/.exec(header);
   if (!match) throw unauthorized();
 
   let payload;

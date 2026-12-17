@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { buildEnv } from '../../src/config/env.js';
 
-const base = { MONGODB_URI: 'mongodb://localhost/x', JWT_SECRET: 'x'.repeat(32) };
+const base = { MONGODB_URI: 'mongodb://localhost/x', JWT_SECRET: 'k7Qp2Vx9Lm4Rt8Wz1Bn6Yc3Hf5Jd0GsE' };
 
 describe('config/env', () => {
   it('fails fast when MONGODB_URI is missing', () => {
-    expect(() => buildEnv({ JWT_SECRET: 'x'.repeat(32) })).toThrow(/MONGODB_URI/);
+    expect(() => buildEnv({ JWT_SECRET: 'k7Qp2Vx9Lm4Rt8Wz1Bn6Yc3Hf5Jd0GsE' })).toThrow(/MONGODB_URI/);
   });
 
   it('fails fast when JWT_SECRET is too short', () => {

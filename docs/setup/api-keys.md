@@ -59,11 +59,15 @@ The free **M0** cluster is plenty for a portfolio project.
 
 These are random strings only your server knows. No website needed.
 
-1. Run this twice in a terminal (it prints 64 random hex characters each time):
+1. `JWT_SECRET` (signs login tokens) must be a **generated random secret**. Run this in a terminal and use the output:
+   ```
+   node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
+   ```
+   The backend refuses to start if `JWT_SECRET` is missing, shorter than 32 characters, looks like a placeholder (for example contains "change me", "replace me", "placeholder", "example", "your secret" or `<…>`, or is the old sample value) or is too predictable (too few different characters, one short piece repeated, too little randomness). On Vercel or with `NODE_ENV=production` it is stricter still: it also refuses guessable words (secret, test, password, jwt, qwerty) and 6 or more sequential, keyboard or identical characters in a row (like `abcdef`, `123456`, `asdfgh`, `aaaaaa`). So **always use the command above**; don't type a secret by hand. The error message repeats the command. `.env.example` leaves it empty on purpose.
+2. `MAILBOX_ENCRYPTION_KEY` (encrypts saved mailbox credentials) must be exactly 64 hex characters. Run this and use the output:
    ```
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
-2. Use the first output for `JWT_SECRET` (signs login tokens) and the second for `MAILBOX_ENCRYPTION_KEY` (encrypts saved mailbox credentials; must be exactly 64 hex characters).
 3. Generate a **different pair for Vercel** (production) than for your laptop.
 4. Good to know:
    - Changing `JWT_SECRET` later logs everyone out. Harmless.
@@ -121,7 +125,7 @@ Your finished `backend/.env` should have these names (values are yours):
 NODE_ENV=development
 PORT=5000
 MONGODB_URI=mongodb+srv://…/phantomx?…
-JWT_SECRET=<64 hex chars>
+JWT_SECRET=<output of the randomBytes(48) command>
 JWT_EXPIRES_IN=2h
 CORS_ORIGIN=http://localhost:5173
 FRONTEND_URL=http://localhost:5173
@@ -135,13 +139,27 @@ TI_DAILY_BUDGET_VIRUSTOTAL=400
 TI_DAILY_BUDGET_ABUSEIPDB=900
 TI_DAILY_BUDGET_URLHAUS=5000
 TI_USER_DAILY_PROVIDER_CALLS=100
+PROCESSING_STALE_MINUTES=5
+DEBUG_ERRORS=
+TRUST_PROXY=
+RATE_LIMIT_STORE=
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_REDIRECT_URI=http://localhost:5000/api/mailbox/gmail/callback
 MAILBOX_ENCRYPTION_KEY=<64 hex chars>
 ```
 
-Start the backend (`npm run dev` in `backend/`). It stops with an error if `MONGODB_URI` or `JWT_SECRET` is missing; the optional keys just switch their feature off. The Settings & System Health page shows which integrations are configured (it never shows the keys themselves).
+What the newer settings do (all optional; leave them empty to get the default):
+
+| Name | Allowed values | Default | What it does |
+|---|---|---|---|
+| `TI_DAILY_BUDGET_*`, `TI_USER_DAILY_PROVIDER_CALLS` | whole numbers 0–1,000,000 | 400 / 900 / 5000 / 100 | Daily threat-intel caps (whole app per provider, and per user across manual lookups and the user's own investigations). Read in `backend/src/config/env.js`; an invalid value falls back to the default. |
+| `PROCESSING_STALE_MINUTES` | whole number 2–1440 | `5` | An investigation still "processing" after this many minutes is marked failed (reason `timeout`) the next time its owner opens the list, an investigation or the dashboard. |
+| `DEBUG_ERRORS` | `true` (also `1`, `yes`, `on`) or empty | off | Local debugging only: adds the stack trace to unexpected 500 errors. Ignored on Vercel and when `NODE_ENV=production`. |
+| `TRUST_PROXY` | `false` or a whole number 1–10 | `1` on Vercel, otherwise `false` | How many proxies sit in front of the backend, so rate limits see the real client address. Leave empty locally and on Vercel; set `1` if you host behind any other single proxy. On Vercel, `false` is ignored (it becomes `1` and a warning is logged at startup). |
+| `RATE_LIMIT_STORE` | `mongo` or `memory` | `mongo` | Where rate-limit counters live. `memory` is for local tests only; it is ignored on Vercel and with `NODE_ENV=production`, which always use `mongo`. |
+
+Start the backend (`npm run dev` in `backend/`). It stops with an error if `MONGODB_URI` is missing or `JWT_SECRET` is missing or weak (step 2.1); the optional keys just switch their feature off. The Settings & System Health page shows which integrations are configured (it never shows the keys themselves).
 
 ## 9. Add the values to Vercel (production)
 
@@ -158,7 +176,7 @@ Start the backend (`npm run dev` in `backend/`). It stops with an error if `MONG
    | `JWT_SECRET`, `MAILBOX_ENCRYPTION_KEY` | the **production** pair from step 2.3 |
    | `GEMINI_MODEL` | `gemini-3.8-flash` |
 
-   The four `TI_*` budget numbers are not secrets. They cap how many threat-intel requests the whole app makes per day so you stay inside the free tiers; the defaults are fine, and you can leave them out on Vercel.
+   The four `TI_*` budget numbers are not secrets. They cap how many threat-intel requests the app makes per day so you stay inside the free tiers; the defaults are fine, and you can leave them out on Vercel. Leave `PROCESSING_STALE_MINUTES`, `TRUST_PROXY` and `RATE_LIMIT_STORE` out too (the Vercel defaults are right), and never set `DEBUG_ERRORS` there (it is ignored anyway).
    Skip `PORT` (Vercel sets it) and leave the `GOOGLE_*` values for the later phase.
 4. Under **Settings → Build and Deployment** (older UI: **General**) set **Node.js Version** to **22.x or newer**.
 5. Environment variable changes apply to **new** deployments only: go to **Deployments**, open the latest one, click **⋯ → Redeploy**.

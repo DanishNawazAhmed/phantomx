@@ -10,11 +10,13 @@ import { assistantRouter } from './assistant.js';
 import { reportsRouter } from './reports.js';
 import { mailboxRouter } from './mailbox.js';
 import { makeLimiter } from '../middleware/rateLimiters.js';
+import { noQuery } from '../middleware/validate.js';
 
 export function apiRouter() {
   const r = Router();
-  r.get('/health', health);
+  // Phase 8 A12 (D-10, QA-3): health sits behind the general limiter and takes no query parameters.
   r.use(makeLimiter('general'));
+  r.get('/health', noQuery, health);
   r.use('/auth', authRouter());
   r.use('/investigations', investigationsRouter());
   r.use('/threat-intel', threatIntelRouter());

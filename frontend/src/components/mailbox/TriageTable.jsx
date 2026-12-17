@@ -5,13 +5,11 @@ import { Microscope } from 'lucide-react';
 import { api } from '../../services/api.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { Badge, Button, ErrorState, RiskBadge, Table, Td, Th, Toggle, Mono } from '../ui.jsx';
-import { authTone, defangText, formatDate, label } from '../../lib/format.js';
+import { authTone, defangText, formatDate, label, stripBidi } from '../../lib/format.js';
 import { CONSENT_COPY } from '../../pages/Analyze.jsx';
 
-/** Removes Unicode bidi embedding/override/isolate controls (U+202A–202E, U+2066–2069) that can visually reorder text. */
-// eslint-disable-next-line no-misleading-character-class
-const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
-export const stripBidi = (s) => (s === null || s === undefined ? s : String(s).replace(BIDI_CONTROLS, ''));
+// stripBidi now lives in lib/format.js (Phase 8, D-03); re-exported for existing imports.
+export { stripBidi };
 
 const SKIPPED = {
   too_large: 'Skipped (too large)',
@@ -108,7 +106,7 @@ export function TriageTable({ items, onMailboxError }) {
                 <Td className="whitespace-nowrap text-xs">{m.receivedAt ? formatDate(m.receivedAt) : '—'}</Td>
                 <Td className="whitespace-nowrap text-right">
                   {skipped && !CAN_INVESTIGATE_SKIPPED.has(m.skippedReason) ? null : m.linkedInvestigationId ? (
-                    <Link to={`/investigations/${m.linkedInvestigationId}`} className="text-xs text-info hover:underline">Open investigation</Link>
+                    <Link to={`/investigations/${m.linkedInvestigationId}`} className="text-xs text-info hover:underline max-lg:inline-flex max-lg:min-h-10 max-lg:items-center">Open investigation</Link>
                   ) : (
                     <Button size="sm" icon={Microscope} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : m.id)}>Deep Investigate</Button>
                   )}

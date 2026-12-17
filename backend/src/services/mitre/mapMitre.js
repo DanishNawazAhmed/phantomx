@@ -12,7 +12,7 @@
  * to a mapping that already has concrete evidence; they never create one.
  *
  * Mapping table (rule IDs from scoring-and-rules.md §5):
- *   T1566.001 Spearphishing Attachment  R-ATT-001..005 with an attachment present, or a TI hit on an attachment hash
+ *   T1566.001 Spearphishing Attachment  R-ATT-001..005 or R-ATT-007 (bidi-disguised name) with an attachment present, or a TI hit on an attachment hash
  *   T1204.002 Malicious File            R-ATT-001/004/005 (runnable / macro file) with an attachment, or a TI hit on an attachment hash
  *   T1566.002 Spearphishing Link        any R-URL-* rule, or a TI hit on a link host/URL
  *   T1204.001 Malicious Link            deceptive link (R-URL-001 disguised, R-URL-002 raw IP, R-URL-007 userinfo) or a TI hit on a link
@@ -28,7 +28,7 @@
 import { getTechnique, MITRE_ALLOWLIST } from '../../config/mitre.js';
 import { defang } from '../ioc/defang.js';
 
-const ATT_ANY = ['R-ATT-001', 'R-ATT-002', 'R-ATT-003', 'R-ATT-004', 'R-ATT-005'];
+const ATT_ANY = ['R-ATT-001', 'R-ATT-002', 'R-ATT-003', 'R-ATT-004', 'R-ATT-005', 'R-ATT-007'];
 const ATT_EXEC = ['R-ATT-001', 'R-ATT-004', 'R-ATT-005'];
 const URL_ANY = ['R-URL-001', 'R-URL-002', 'R-URL-003', 'R-URL-004', 'R-URL-005', 'R-URL-006', 'R-URL-007'];
 const URL_STRONG = ['R-URL-001', 'R-URL-002', 'R-URL-006', 'R-URL-007'];
@@ -161,7 +161,7 @@ export function mapMitre({ parsed, auth, rules, iocs, threatIntel } = {}) {
   if (attFired.length || ti.file.length) {
     let conf = 'low';
     if (firedOf(ATT_EXEC).length || tiMalicious(ti.file)) conf = 'high';
-    else if (has('R-ATT-002') || ti.file.length) conf = 'medium';
+    else if (has('R-ATT-002') || has('R-ATT-007') || ti.file.length) conf = 'medium';
     add('T1566.001', conf, [...ev(attFired), ...ti.file.map((h) => h.text)]);
   }
   const execFired = hasAttachments ? firedOf(ATT_EXEC) : [];

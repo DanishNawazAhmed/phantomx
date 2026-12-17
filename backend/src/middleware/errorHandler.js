@@ -35,11 +35,13 @@ export function errorHandler(err, req, res, _next) {
     });
   }
 
-  let isProduction = true;
-  try { isProduction = getEnv().isProduction; } catch { /* env invalid: be conservative */ }
+  // Phase 8 A7 (D-02, QA-2): the stack is shown only with DEBUG_ERRORS=true, never on Vercel or in
+  // production, and never for an expected HttpError (e.g. 503 UNCONFIGURED).
+  let exposeStack = false;
+  try { exposeStack = getEnv().exposeErrorStack; } catch { /* env invalid: be conservative */ }
 
   const body = { error: { code, message } };
   if (details) body.error.details = details;
-  if (!isProduction && status >= 500 && err?.stack) body.error.stack = err.stack;
+  if (exposeStack && status >= 500 && !(err instanceof HttpError) && err?.stack) body.error.stack = err.stack;
   res.status(status).json(body);
 }

@@ -64,6 +64,27 @@ describe('Register', () => {
     expect(validateRegister({ ...ok, email: 'nope' }).email).toBeTruthy();
   });
 
+  it('validateRegister limits passwords to 72 UTF-8 bytes, not characters', () => {
+    const ok = { displayName: 'Ana', email: 'a@b.co' };
+    const at = (password) => validateRegister({ ...ok, password, confirm: password }).password;
+    const ascii72 = `a1${'x'.repeat(70)}`;
+    expect(at(ascii72)).toBeUndefined();
+    expect(at(`${ascii72}y`)).toMatch(/72 bytes/);
+    // 20 characters but 2 + 18×4 = 74 bytes: rejected, although far under 128 characters.
+    const emoji = `a1${'😀'.repeat(18)}`;
+    expect(emoji.length).toBeLessThan(72);
+    expect(at(emoji)).toMatch(/72 bytes/);
+    // "é" is 2 bytes: 2 + 35×2 = 72 bytes is still fine.
+    expect(at(`a1${'é'.repeat(35)}`)).toBeUndefined();
+    expect(at('short1')).toMatch(/at least 10/);
+  });
+
+  it('explains the byte limit in the password hint', () => {
+    renderAt(<Register />, { route: '/register', path: '/register' });
+    expect(screen.getByText(/max 72 bytes \(fewer if you use emoji or accents\)/i)).toBeInTheDocument();
+    expect(screen.queryByText(/128/)).not.toBeInTheDocument();
+  });
+
   it('does not submit an invalid form', async () => {
     renderAt(<Register />, { route: '/register', path: '/register' });
     await userEvent.click(screen.getByRole('button', { name: /create account/i }));

@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { Ioc } from '../models/Ioc.js';
 import { toCsv, defangEvidence } from '../services/ioc/exportCsv.js';
 import { defang } from '../services/ioc/defang.js';
+import { stripBidi } from '../utils/bidi.js';
 
 /** Upper bound on exported rows, so one request stays inside the serverless time and memory budget. */
 export const EXPORT_MAX_ROWS = 5000;
@@ -25,18 +26,18 @@ function buildFilter(userId, { type, reputationStatus, q, investigationId }) {
 
 const SORT = { createdAt: -1, _id: -1 };
 
-/** Public IOC shape: no userId. */
+/** Public IOC shape: no userId. Bidi controls are stripped (also from rows stored before Phase 8). */
 function toItem(doc) {
   return {
     id: String(doc._id),
     investigationId: String(doc.investigationId),
-    value: doc.value,
-    defangedValue: doc.defangedValue ?? null,
+    value: stripBidi(doc.value),
+    defangedValue: stripBidi(doc.defangedValue ?? null),
     type: doc.type,
     sourceLocation: doc.sourceLocation ?? null,
     reputationStatus: doc.reputationStatus,
     confidence: doc.confidence ?? null,
-    evidence: doc.evidence ?? null,
+    evidence: stripBidi(doc.evidence ?? null),
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt
   };
@@ -78,9 +79,9 @@ export async function exportIocs(req, res) {
 
   const items = rows.map((doc) => {
     const item = toItem(doc);
-    const value = defanged ? (doc.defangedValue || defang(String(doc.value), doc.type)) : doc.value;
+    const value = defanged ? (item.defangedValue || defang(String(item.value), doc.type)) : item.value;
     delete item.defangedValue;
-    return { ...item, value, evidence: defanged ? defangEvidence(doc) : item.evidence };
+    return { ...item, value: stripBidi(value), evidence: defanged ? stripBidi(defangEvidence(doc)) : item.evidence };
   });
   res
     .type('application/json; charset=utf-8')

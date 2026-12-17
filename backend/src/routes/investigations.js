@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { getEnv } from '../config/env.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { validate } from '../middleware/validate.js';
+import { validate, noQuery } from '../middleware/validate.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { makeLimiter } from '../middleware/rateLimiters.js';
 import { emlUploadMiddleware } from '../middleware/upload.js';
@@ -33,6 +33,7 @@ export function investigationsRouter() {
     '/preview',
     requireAuth,
     previewLimiter,
+    noQuery,
     upload,
     largeJson,
     previewInput,
@@ -44,6 +45,7 @@ export function investigationsRouter() {
     '/',
     requireAuth,
     investigateLimiter,
+    noQuery,
     upload,
     largeJson,
     validate({ body: buildCreateBodySchema() }),
@@ -51,9 +53,9 @@ export function investigationsRouter() {
   );
 
   r.get('/', requireAuth, validate({ query: listQuerySchema }), asyncHandler(investigations.listInvestigations));
-  r.get('/:id', requireAuth, validate({ params: objectIdParams }), asyncHandler(investigations.getInvestigation));
-  r.delete('/:id', requireAuth, validate({ params: objectIdParams }), asyncHandler(investigations.deleteInvestigation));
+  r.get('/:id', requireAuth, noQuery, validate({ params: objectIdParams }), asyncHandler(investigations.getInvestigation));
+  r.delete('/:id', requireAuth, noQuery, validate({ params: objectIdParams }), asyncHandler(investigations.deleteInvestigation));
   // Module K (Phase 5): analyst feedback.
-  r.put('/:id/feedback', requireAuth, validate({ params: objectIdParams, body: feedbackBodySchema }), asyncHandler(putFeedback));
+  r.put('/:id/feedback', requireAuth, noQuery, validate({ params: objectIdParams, body: feedbackBodySchema }), asyncHandler(putFeedback));
   return r;
 }

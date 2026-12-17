@@ -70,7 +70,7 @@ IocCandidate = { value, defangedValue, type, sourceLocation, reputationStatus: '
 // sourceLocation ∈ header|body_text|body_html|attachment|received_hop|reply_to|return_path|from
 ```
 Deduplicate on `(type, value)` keeping the first source. Private/reserved IPv4 excluded (10/8, 127/8, 169.254/16, 172.16/12, 192.168/16, 100.64/10, 0/8 + 224/4 and 255.255.255.255). Ordinary sender/recipient addresses are recorded but never flagged.
-Also export: `defang(value, type)` / `refang(value)` (`hxxp://`, `[.]`, `[@]`), `isPublicIPv4(ip)` (Phase 4 TI reuses it), `toCsv(iocs, { defanged })` with formula-injection neutralisation (cells starting `= + - @`, tab, CR → prefixed with `'`).
+Also export: `defang(value, type)` / `refang(value)` (`hxxp://`, `[.]`, `[@]`), `isPublicIPv4(ip)` (Phase 4 TI reuses it), `toCsv(iocs, { defanged })` with formula-injection neutralisation (cells starting `= + - @`, tab, CR, LF → prefixed with `'`; since Phase 8 also full-width forms, small-form variants via NFKC, and the same characters after leading whitespace/format characters such as NBSP, U+3000, ZWNJ; bidi controls removed from every cell).
 
 ### Fixtures (Timmy, `backend/tests/fixtures/`)
 Synthetic `.eml` only, example domains (`example.com`, `example.net`, `.test`, typo-squats of the 16 protected brands are fine as text). Needed: `phish-credential.eml`, `phish-attachment.eml`, `bec-wire.eml`, `legit-bank-alert.eml`, `legit-newsletter.eml`, `malformed.eml`, `html-only.eml`, `injection.eml` (prompt-injection text + `<script>`/tracking pixel). `README.md` lists for each fixture the expected auth results, the rule IDs that should fire, and the expected IOCs, so every owner can assert against them. Others: until fixtures exist, use inline strings in your tests.

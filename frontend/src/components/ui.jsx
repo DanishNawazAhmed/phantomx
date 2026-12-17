@@ -2,16 +2,20 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ChevronLeft, ChevronRight, Inbox, Loader2, RefreshCw } from 'lucide-react';
-import { label as toLabel } from '../lib/format.js';
+import { label as toLabel, stripBidi } from '../lib/format.js';
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 export { cx };
 
+// Touch targets (Phase 8): below the lg breakpoint (phones and tablets) controls get at least a 40 px hit area.
+// Desktop sizes stay exactly as before. Standalone text links use 'max-lg:inline-flex max-lg:min-h-10 max-lg:items-center'.
+const TAP_BOX = 'max-lg:min-h-10 max-lg:min-w-10';
+
 export function PageHeader({ title, description, actions }) {
   return (
     <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-white">{title}</h1>
+      <div className="min-w-0">
+        <h1 className="text-xl font-semibold tracking-tight text-white [overflow-wrap:anywhere]">{title}</h1>
         {description && <p className="mt-1 text-sm text-slate-400">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -22,11 +26,11 @@ export function PageHeader({ title, description, actions }) {
 export function Card({ title, actions, children, className, bodyClassName, as: Tag = 'section' }) {
   const id = useId();
   return (
-    <Tag className={cx('rounded-lg border border-line bg-panel', className)} aria-labelledby={title ? id : undefined}>
+    <Tag className={cx('min-w-0 rounded-lg border border-line bg-panel', className)} aria-labelledby={title ? id : undefined}>
       {(title || actions) && (
-        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-4 py-3">
           {title && <h2 id={id} className="text-sm font-semibold text-slate-200">{title}</h2>}
-          {actions && <div className="flex items-center gap-2">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
       <div className={cx('p-4', bodyClassName)}>{children}</div>
@@ -50,6 +54,7 @@ export function Button({ variant = 'secondary', size = 'md', loading = false, ic
       className={cx(
         'inline-flex items-center justify-center gap-1.5 rounded border font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-info disabled:cursor-not-allowed disabled:opacity-50',
         size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 text-sm',
+        TAP_BOX,
         BTN[variant],
         className
       )}
@@ -69,6 +74,7 @@ export function ButtonLink({ to, variant = 'secondary', size = 'md', icon: Icon,
       className={cx(
         'inline-flex items-center justify-center gap-1.5 rounded border font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-info',
         size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 text-sm',
+        TAP_BOX,
         BTN[variant],
         className
       )}
@@ -165,9 +171,9 @@ export function Pagination({ page, limit, total, onPage }) {
   const from = (page - 1) * limit + 1;
   const to = Math.min(total, page * limit);
   return (
-    <nav className="flex items-center justify-between gap-3 pt-3 text-xs text-slate-400" aria-label="Pagination">
+    <nav className="flex flex-wrap items-center justify-between gap-3 pt-3 text-xs text-slate-400" aria-label="Pagination">
       <span>{from}–{to} of {total}</span>
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         <Button size="sm" variant="ghost" icon={ChevronLeft} disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page">Prev</Button>
         <span className="px-2">Page {page} / {pages}</span>
         <Button size="sm" variant="ghost" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Next page">
@@ -192,7 +198,7 @@ export function Tabs({ tabs, active, onChange, className }) {
           aria-controls={`panel-${t.id}`}
           onClick={() => onChange(t.id)}
           className={cx(
-            '-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-info',
+            '-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors max-lg:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-info',
             active === t.id ? 'border-info text-white' : 'border-transparent text-slate-400 hover:text-slate-200'
           )}
         >
@@ -209,7 +215,8 @@ export function TabPanel({ id, active, children }) {
   return <div role="tabpanel" id={`panel-${id}`} aria-labelledby={`tab-${id}`} className="pt-4">{children}</div>;
 }
 
-const FIELD = 'w-full rounded border border-line bg-canvas px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-info focus:outline-none focus:ring-1 focus:ring-info disabled:opacity-60';
+// Below lg: 40 px tall and 16 px text, so phones do not zoom into the field on focus.
+const FIELD = 'w-full min-w-0 rounded border border-line bg-canvas px-3 py-2 text-sm max-lg:min-h-10 max-lg:text-base text-slate-100 placeholder:text-slate-600 focus:border-info focus:outline-none focus:ring-1 focus:ring-info disabled:opacity-60';
 
 export function Field({ label, hint, error, children, id }) {
   return (
@@ -245,7 +252,7 @@ export function Select({ options, placeholder, className, ...props }) {
 
 export function Toggle({ checked, onChange, label, description, id, disabled }) {
   return (
-    <label htmlFor={id} className={cx('flex cursor-pointer items-start gap-3', disabled && 'cursor-not-allowed opacity-60')}>
+    <label htmlFor={id} className={cx('flex cursor-pointer items-start gap-3 max-lg:min-h-10 max-lg:py-1', disabled && 'cursor-not-allowed opacity-60')}>
       <span className="relative mt-0.5 inline-flex shrink-0">
         <input id={id} type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
         <span className="h-5 w-9 rounded-full border border-line bg-panel-2 transition-colors peer-checked:border-info peer-checked:bg-info peer-focus-visible:ring-2 peer-focus-visible:ring-info" />
@@ -259,10 +266,11 @@ export function Toggle({ checked, onChange, label, description, id, disabled }) 
   );
 }
 
-/** Table wrapper with horizontal scroll on small screens. */
+/** Table wrapper: on small screens the table scrolls sideways inside its card, never the page. */
 export function Table({ children, className }) {
   return (
-    <div className="-mx-4 overflow-x-auto px-4">
+    // `relative` keeps absolutely positioned children (sr-only headers) inside the scroll box, so they cannot widen the page.
+    <div className="relative -mx-4 overflow-x-auto px-4">
       <table className={cx('w-full min-w-[640px] border-collapse text-left text-sm', className)}>{children}</table>
     </div>
   );
@@ -279,7 +287,7 @@ export function ConfirmButton({ onConfirm, children, confirmLabel = 'Confirm', i
   const [armed, setArmed] = useState(false);
   if (!armed) return <Button size={size} variant="danger" icon={icon} onClick={() => setArmed(true)}>{children}</Button>;
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex flex-wrap items-center gap-1">
       <Button size={size} variant="danger" loading={loading} onClick={async () => { await onConfirm(); setArmed(false); }}>{confirmLabel}</Button>
       <Button size={size} variant="ghost" onClick={() => setArmed(false)}>Cancel</Button>
     </span>
@@ -287,6 +295,15 @@ export function ConfirmButton({ onConfirm, children, confirmLabel = 'Confirm', i
 }
 
 /** Monospace value that never becomes a live link. */
+/**
+ * Bidi isolation for email- or user-controlled text (D-03): strips bidi override/isolate controls and wraps the
+ * result in <bdi>, so an RLO in a filename, subject or address cannot reorder the text around it. Empty → fallback.
+ */
+export function Iso({ children, fallback = '—', ...rest }) {
+  if (children === null || children === undefined || children === '') return fallback;
+  return <bdi {...rest}>{stripBidi(children)}</bdi>;
+}
+
 export function Mono({ children, className }) {
   return <span className={cx('break-all font-mono text-xs text-slate-300', className)}>{children}</span>;
 }

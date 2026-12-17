@@ -3,6 +3,7 @@ import { Investigation } from '../models/Investigation.js';
 import { Ioc } from '../models/Ioc.js';
 import { defangEvidence } from '../services/ioc/exportCsv.js';
 import { computeTotals, riskDistribution, dailySeries, windowStart } from '../services/metrics/computeMetrics.js';
+import { sweepStaleInvestigations } from '../services/pipeline/staleSweep.js';
 
 const SCORED = ['completed', 'partial'];
 
@@ -29,6 +30,7 @@ function summary(d, iocCount) {
  */
 export async function dashboard(req, res) {
   const { days } = req.valid.query;
+  await sweepStaleInvestigations(req.user.id); // Phase 8 A1: stuck `processing` → failed/timeout
   const userId = new mongoose.Types.ObjectId(req.user.id);
   const now = new Date();
   const since = windowStart(days, now);

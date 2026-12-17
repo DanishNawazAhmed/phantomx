@@ -6,7 +6,7 @@
  * cap a few accounts could spend that quota for everyone.
  *
  * - One counter per provider per UTC day, plus one per user per UTC day for
- *   on-demand lookups, stored in the RateLimitHit collection (shared by every
+ *   that user's lookups (on-demand and investigations), stored in the RateLimitHit collection (shared by every
  *   Vercel instance; documents expire through its TTL index on resetAt).
  * - A unit is reserved right before each real provider request (cache hits are
  *   free). Reservation is atomic: the counter only moves while hits < limit.
@@ -15,17 +15,19 @@
  * - MongoDB not connected (local scripts, unit tests): no shared store, allowed.
  *   MongoDB error while connected: denied (fail closed, quota is protected).
  *
- * Limits come from the environment (non-secret numbers, see .env.example):
+ * Limits are parsed in config/env.js (readTiDailyLimits, Zod, Phase 8 A3):
  *   TI_DAILY_BUDGET_VIRUSTOTAL (400), TI_DAILY_BUDGET_ABUSEIPDB (900),
  *   TI_DAILY_BUDGET_URLHAUS (5000), TI_USER_DAILY_PROVIDER_CALLS (100).
+ * The per-user cap applies to on-demand lookups and, since Phase 8 A4, to the
+ * lookups of the user's own investigations.
  */
 import mongoose from 'mongoose';
-import { z } from 'zod';
 import { RateLimitHit } from '../../models/RateLimitHit.js';
 import { logger } from '../../utils/logger.js';
+import { readTiDailyLimits, TI_DAILY_BUDGET_DEFAULTS, TI_USER_DAILY_DEFAULT } from '../../config/env.js';
 
-export const DAILY_BUDGET_DEFAULTS = Object.freeze({ virustotal: 400, abuseipdb: 900, urlhaus: 5000 });
-export const USER_DAILY_DEFAULT = 100;
+export const DAILY_BUDGET_DEFAULTS = TI_DAILY_BUDGET_DEFAULTS;
+export const USER_DAILY_DEFAULT = TI_USER_DAILY_DEFAULT;
 export const DAILY_BUDGET_ENV = Object.freeze({
   virustotal: 'TI_DAILY_BUDGET_VIRUSTOTAL',
   abuseipdb: 'TI_DAILY_BUDGET_ABUSEIPDB',
@@ -35,29 +37,12 @@ export const USER_DAILY_ENV = 'TI_USER_DAILY_PROVIDER_CALLS';
 
 const QUERY_MAX_MS = 2000;
 const TTL_GRACE_MS = 60 * 60 * 1000; // keep yesterday's counter one extra hour
-const limitSchema = z.coerce.number().int().min(0).max(1_000_000);
 
 let limitsCache;
 
-function readLimit(name, fallback) {
-  const raw = process.env[name];
-  if (raw === undefined || String(raw).trim() === '') return fallback;
-  const parsed = limitSchema.safeParse(String(raw).trim());
-  if (parsed.success) return parsed.data;
-  logger.warn('Invalid threat intel daily budget, using default', { name });
-  return fallback;
-}
-
 /** { virustotal, abuseipdb, urlhaus, perUser }. 0 disables that provider's external calls. */
 export function getDailyLimits() {
-  if (!limitsCache) {
-    limitsCache = Object.freeze({
-      virustotal: readLimit(DAILY_BUDGET_ENV.virustotal, DAILY_BUDGET_DEFAULTS.virustotal),
-      abuseipdb: readLimit(DAILY_BUDGET_ENV.abuseipdb, DAILY_BUDGET_DEFAULTS.abuseipdb),
-      urlhaus: readLimit(DAILY_BUDGET_ENV.urlhaus, DAILY_BUDGET_DEFAULTS.urlhaus),
-      perUser: readLimit(USER_DAILY_ENV, USER_DAILY_DEFAULT)
-    });
-  }
+  if (!limitsCache) limitsCache = readTiDailyLimits(process.env);
   return limitsCache;
 }
 
@@ -111,7 +96,7 @@ async function give(id) {
 /**
  * Reserve one provider request for today.
  * Returns null when allowed, or the denial reason 'user_daily_budget' | 'daily_budget'.
- * `userId` is given for on-demand lookups only.
+ * `userId` is given for on-demand lookups and for investigation lookups (A4).
  */
 export async function reserveProviderCall(provider, { userId, now = new Date() } = {}) {
   if (!dbReady()) return null;

@@ -4,6 +4,7 @@ import { simpleParser } from 'mailparser';
 import { HttpError } from '../../utils/httpError.js';
 import { extractUrls } from './extractUrls.js';
 import { normalizeDomain, domainOfAddress } from '../detection/domains.js';
+import { hasBidiControl, stripBidi } from '../../utils/bidi.js';
 
 const TEXT_LIMIT = 200_000;
 const HTML_LIMIT = 500_000;
@@ -225,24 +226,41 @@ function attachmentInfo(a) {
   };
 }
 
+/** Display names can carry bidi controls too; addresses are already normalised. */
+function cleanAddress(addr) {
+  if (!addr || typeof addr !== 'object') return addr;
+  return typeof addr.name === 'string' ? { ...addr, name: stripBidi(addr.name) } : addr;
+}
+
+function cleanAttachment(a) {
+  if (!a || typeof a !== 'object') return a;
+  const filename = typeof a.filename === 'string' ? a.filename : '';
+  return { ...a, filename: stripBidi(filename) || 'attachment', hadBidiOverride: hasBidiControl(filename) };
+}
+
 function finish({
   sizeBytes, subject, messageId, date, from, to, replyTo, returnPath, textBody, htmlBody, attachments, headers,
   parseStatus = 'complete', parseWarnings = []
 }) {
   const text = (textBody ?? '').slice(0, TEXT_LIMIT);
   const html = htmlBody ? htmlBody.slice(0, HTML_LIMIT) : null;
+  // Phase 8 A8 (D-03): bidi controls are removed from the fields that are stored and displayed,
+  // and their presence is kept as a flag for the detection rules (R-ATT-007, R-SE-006).
+  const rawSubject = subject ?? '';
   return {
-    subject: subject ?? '',
+    subject: stripBidi(rawSubject),
+    subjectHadBidiOverride: hasBidiControl(rawSubject),
     messageId: messageId ?? null,
     date: date instanceof Date && !Number.isNaN(date.getTime()) ? date.toISOString() : null,
-    from: from ?? null,
-    to: to ?? [],
-    replyTo: replyTo ?? null,
+    from: cleanAddress(from) ?? null,
+    to: (to ?? []).map(cleanAddress),
+    replyTo: cleanAddress(replyTo) ?? null,
     returnPath: returnPath ?? null,
     textBody: text,
     htmlBody: html,
-    urls: extractUrls({ textBody: text, htmlBody: html }),
-    attachments: attachments ?? [],
+    // Review F6: link text is displayed, so bidi controls are removed; href stays raw for IOC matching.
+    urls: extractUrls({ textBody: text, htmlBody: html }).map((u) => ({ ...u, displayText: stripBidi(u.displayText) })),
+    attachments: (attachments ?? []).map(cleanAttachment),
     sizeBytes,
     headers: { raw: headers ?? [] },
     // 'partial' means mailparser could not read the whole MIME tree; attachments may be missing.
@@ -285,7 +303,9 @@ export async function parseEmail(input, { maxBytes } = {}) {
   let parsed;
   let parseError = null;
   try {
-    parsed = await simpleParser(buf);
+    // Phase 8 A10 (D-05): no text-to-HTML conversion, so "@word" in a text part is never turned into a
+    // twitter.com link and text-part URLs keep their own source (textBody) instead of body_html.
+    parsed = await simpleParser(buf, { skipTextLinks: true, skipTextToHtml: true });
   } catch (err) {
     parsed = null;
     parseError = err;

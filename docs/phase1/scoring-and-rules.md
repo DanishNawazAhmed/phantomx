@@ -96,7 +96,7 @@ Rules:
 
 ## 5. Rule catalogue (Module B)
 
-Format: `R-<CAT>-NNN`. Weight is the default points (pointsRaw). Keyword rules are low weight (2-5 points each).
+Format: `R-<CAT>-NNN`. Weight is the default points (pointsRaw). Keyword rules are low weight (2-5 points each). The catalogue has **27 rules** (R-ATT-007 and R-SE-006 added in Phase 8, security finding D-03); weights live in `backend/src/config/scoringDefaults.js`.
 
 ### 5.1 Impersonation (`impersonation`, cap 25)
 
@@ -147,6 +147,7 @@ Credential-lure paths: `/login`, `/signin`, `/sign-in`, `/verify`, `/reset`, `/a
 | R-ATT-004 | Double extension ending in an executable or script | critical | 25 | filename, extensions | Almost none. Example: `invoice.pdf.exe` |
 | R-ATT-005 | Macro-enabled Office file (.docm, .xlsm, .pptm, .dotm, .xltm) | high | 15 | filename | Finance teams send macro workbooks. Phase 1 checks extension only, not macro content |
 | R-ATT-006 | Email MIME structure could not be fully parsed (`parseStatus` `partial`, or any `parseWarnings`) | high | 12 | parseStatus, warnings, filename (first recovered), matchCount | Rare in normal mail. Fires on very large or malformed MIME (over 1000 parts, a header over 1 MB, or another parser error). Attachment filenames come from a basic scan, so sha256 and size are null |
+| R-ATT-007 | Unicode bidi override used to disguise a file name | high | 20 | filename (bidi characters removed), extension, sha256, sizeBytes, matchCount, note | Almost none. A right-to-left override makes `invoice[RLO]fdp.exe` display as `invoiceexe.pdf`. Fires when the original file name held a bidi control (U+202A–202E, U+2066–2069, U+200E/200F, U+061C); the stored name is the cleaned one, flagged `hadBidiOverride: true`. Counts towards MITRE T1566.001 (Spearphishing Attachment, at least medium confidence) |
 
 R-ATT-001 extensions: `.exe .scr .js .vbs .lnk .iso .bat .cmd .ps1 .msi` (`.scr .bat .cmd .ps1 .msi` added to the spec list, configurable).
 
@@ -159,6 +160,7 @@ R-ATT-001 extensions: `.exe .scr .js .vbs .lnk .iso .bat .cmd .ps1 .msi` (`.scr 
 | R-SE-003 | Financial, invoice, or gift-card keywords | low | 4 | matchedPhrases | Invoices and billing notices are routine |
 | R-SE-004 | Payment-redirection request | medium | 10 | matchedPhrase, verb, object | Legitimate vendor bank-change notices exist. Justification tells the reader to verify by phone |
 | R-SE-005 | Secrecy or bypass instruction | low | 4 | matchedPhrases | Some HR or confidential notices |
+| R-SE-006 | Unicode bidi override used to disguise the subject | medium | 6 | field (`subject`), note | Rare. Fires when the raw subject held a bidi control; the stored subject has them removed. No MITRE mapping |
 
 Phrase examples:
 - R-SE-001: "urgent", "immediately", "within 24 hours", "account will be suspended", "today"

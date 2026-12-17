@@ -74,7 +74,7 @@ describe('parseEmail: header block', () => {
     ].join('\r\n');
     const p = await parseEmail(mime);
     expect(p.attachments).toEqual([
-      { filename: 'invoice.pdf.exe', contentType: 'application/pdf', size: 5, sha256: sha256('hello') }
+      { filename: 'invoice.pdf.exe', contentType: 'application/pdf', size: 5, sha256: sha256('hello'), hadBidiOverride: false }
     ]);
     expect(p.attachments[0]).not.toHaveProperty('content');
   });
@@ -161,7 +161,7 @@ describe('parseEmail: parse status (F1 contract)', () => {
     expect(p.parseStatus).toBe('partial');
     expect(p.parseWarnings).toEqual(['mime_child_limit_exceeded']);
     expect(p.attachments).toEqual([
-      { filename: 'invoice.pdf.exe', contentType: 'application/octet-stream', size: null, sha256: null }
+      { filename: 'invoice.pdf.exe', contentType: 'application/octet-stream', size: null, sha256: null, hadBidiOverride: false }
     ]);
   });
 

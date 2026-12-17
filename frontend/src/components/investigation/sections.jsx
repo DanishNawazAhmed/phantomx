@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, ExternalLink, Info, Save, XCircle } from 'lucide-react';
 import { api } from '../../services/api.js';
-import { Badge, Button, EmptyState, Field, Mono, Notice, Table, Td, TextArea, Th, cx } from '../ui.jsx';
+import { Badge, Button, EmptyState, Field, Iso, Mono, Notice, Table, Td, TextArea, Th, cx } from '../ui.jsx';
 import {
-  FEEDBACK_LABELS, addr, authTone, defangText, feedbackTone, formatBytes, formatDate, label, severityTone, verdictTone
+  FEEDBACK_LABELS, addr, authTone, defangText, feedbackTone, formatBytes, formatDate, label, severityTone, stripBidi, verdictTone
 } from '../../lib/format.js';
 
 const SEVERITY_ORDER = { critical: 0, high: 1, medium: 2, moderate: 2, low: 3, info: 4 };
@@ -16,8 +16,8 @@ function AuthRow({ name, r }) {
     <tr>
       <Td className="font-medium text-slate-200">{name}</Td>
       <Td><Badge tone={authTone(r?.result)}>{label(r?.result ?? 'unknown')}</Badge></Td>
-      <Td><Mono>{r?.domain || '—'}{r?.selector ? ` (s=${r.selector})` : ''}{r?.policy ? ` · p=${r.policy}` : ''}</Mono></Td>
-      <Td className="max-w-md"><Mono className="text-slate-400">{r?.evidence || '—'}</Mono></Td>
+      <Td><Mono><Iso>{r?.domain}</Iso>{r?.selector ? <> (s=<Iso>{r.selector}</Iso>)</> : ''}{r?.policy ? <> · p=<Iso>{r.policy}</Iso></> : ''}</Mono></Td>
+      <Td className="max-w-md"><Mono className="text-slate-400"><Iso>{r?.evidence}</Iso></Mono></Td>
     </tr>
   );
 }
@@ -61,13 +61,13 @@ export function HeadersAuthTab({ inv }) {
 
       <section aria-labelledby="h-meta">
         <h3 id="h-meta" className="mb-2 text-sm font-semibold text-slate-200">Envelope</h3>
-        <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[8rem_1fr]">
-          <dt className="text-slate-500">From</dt><dd className="break-words text-slate-200">{addr(e.from)}</dd>
-          <dt className="text-slate-500">To</dt><dd className="break-words text-slate-200">{(e.to ?? []).map(addr).join(', ') || '—'}</dd>
-          <dt className="text-slate-500">Reply-To</dt><dd className="break-words text-slate-200">{e.replyTo?.address ? addr(e.replyTo) : '—'}</dd>
-          <dt className="text-slate-500">Return-Path</dt><dd className="break-words text-slate-200">{e.returnPath?.address || '—'}</dd>
+        <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
+          <dt className="text-slate-500">From</dt><dd className="break-words text-slate-200"><Iso>{e.from ? addr(e.from) : null}</Iso></dd>
+          <dt className="text-slate-500">To</dt><dd className="break-words text-slate-200">{(e.to ?? []).length ? e.to.map((t, i) => <Fragment key={i}>{i > 0 && ', '}<Iso>{addr(t)}</Iso></Fragment>) : '—'}</dd>
+          <dt className="text-slate-500">Reply-To</dt><dd className="break-words text-slate-200"><Iso>{e.replyTo?.address ? addr(e.replyTo) : null}</Iso></dd>
+          <dt className="text-slate-500">Return-Path</dt><dd className="break-words text-slate-200"><Iso>{e.returnPath?.address}</Iso></dd>
           <dt className="text-slate-500">Date</dt><dd className="text-slate-200">{formatDate(e.date)}</dd>
-          <dt className="text-slate-500">Message-ID</dt><dd><Mono>{e.messageId || '—'}</Mono></dd>
+          <dt className="text-slate-500">Message-ID</dt><dd><Mono><Iso>{e.messageId}</Iso></Mono></dd>
         </dl>
       </section>
 
@@ -80,9 +80,9 @@ export function HeadersAuthTab({ inv }) {
               {hops.map((h) => (
                 <tr key={h.index}>
                   <Td className="font-mono text-xs">{h.index}</Td>
-                  <Td><Mono>{h.from || '—'}</Mono></Td>
-                  <Td><Mono>{h.by || '—'}</Mono></Td>
-                  <Td><Mono>{h.ip || '—'}</Mono></Td>
+                  <Td><Mono><Iso>{h.from}</Iso></Mono></Td>
+                  <Td><Mono><Iso>{h.by}</Iso></Mono></Td>
+                  <Td><Mono><Iso>{h.ip}</Iso></Mono></Td>
                   <Td className="whitespace-nowrap text-xs">{formatDate(h.date)}</Td>
                 </tr>
               ))}
@@ -92,9 +92,9 @@ export function HeadersAuthTab({ inv }) {
       </section>
 
       <details className="rounded border border-line bg-panel-2">
-        <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-slate-200">Raw headers ({raw.length})</summary>
+        <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-slate-200 max-lg:py-2.5">Raw headers ({raw.length})</summary>
         <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words border-t border-line p-3 font-mono text-xs text-slate-400">
-          {raw.map((h) => `${h.key}: ${h.value}`).join('\n')}
+          {raw.map((h, i) => <Fragment key={i}>{i > 0 && '\n'}<bdi>{stripBidi(`${h.key}: ${h.value}`)}</bdi></Fragment>)}
         </pre>
       </details>
     </div>
@@ -105,13 +105,13 @@ export function HeadersAuthTab({ inv }) {
 
 function EvidenceView({ evidence }) {
   if (evidence === null || evidence === undefined || evidence === '') return null;
-  if (typeof evidence !== 'object') return <Mono className="text-slate-400">{defangText(evidence)}</Mono>;
+  if (typeof evidence !== 'object') return <Mono className="text-slate-400"><Iso>{defangText(evidence)}</Iso></Mono>;
   return (
-    <dl className="mt-1 grid gap-x-3 gap-y-0.5 text-xs sm:grid-cols-[10rem_1fr]">
+    <dl className="mt-1 grid gap-x-3 gap-y-0.5 text-xs sm:grid-cols-[10rem_minmax(0,1fr)]">
       {Object.entries(evidence).map(([k, v]) => (
         <div key={k} className="contents">
-          <dt className="text-slate-500">{k}</dt>
-          <dd className="break-all font-mono text-slate-400">{defangText(typeof v === 'object' ? JSON.stringify(v) : String(v))}</dd>
+          <dt className="text-slate-500"><Iso>{k}</Iso></dt>
+          <dd className="break-all font-mono text-slate-400"><Iso>{defangText(typeof v === 'object' ? JSON.stringify(v) : String(v))}</Iso></dd>
         </div>
       ))}
     </dl>
@@ -158,12 +158,12 @@ export function IocsTab({ inv }) {
             <tbody>
               {iocs.map((i) => (
                 <tr key={i.id}>
-                  <Td className="max-w-xs"><Mono>{i.defangedValue}</Mono></Td>
+                  <Td className="max-w-xs"><Mono><Iso>{i.defangedValue}</Iso></Mono></Td>
                   <Td className="text-xs">{label(i.type)}</Td>
                   <Td className="text-xs">{label(i.sourceLocation)}</Td>
                   <Td><Badge tone={verdictTone(i.reputationStatus)}>{label(i.reputationStatus)}</Badge></Td>
                   <Td className="text-xs">{label(i.confidence)}</Td>
-                  <Td className="max-w-xs text-xs text-slate-400">{defangText(i.evidence)}</Td>
+                  <Td className="max-w-xs text-xs text-slate-400"><Iso fallback="">{defangText(i.evidence)}</Iso></Td>
                 </tr>
               ))}
             </tbody>
@@ -178,10 +178,10 @@ export function IocsTab({ inv }) {
             {urls.map((u, i) => (
               <li key={i} className="rounded border border-line bg-panel-2 px-3 py-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Mono>{defangText(u.href)}</Mono>
+                  <Mono><Iso>{defangText(u.href)}</Iso></Mono>
                   {u.mismatch && <Badge tone="high">Text/target mismatch</Badge>}
                 </div>
-                {u.displayText && u.displayText !== u.href && <p className="mt-0.5 text-xs text-slate-500">Shown as: <span className="font-mono">{defangText(u.displayText)}</span></p>}
+                {u.displayText && u.displayText !== u.href && <p className="mt-0.5 text-xs text-slate-500">Shown as: <span className="font-mono"><Iso>{defangText(u.displayText)}</Iso></span></p>}
               </li>
             ))}
           </ul>
@@ -196,8 +196,8 @@ export function IocsTab({ inv }) {
             <tbody>
               {atts.map((a, i) => (
                 <tr key={i}>
-                  <Td><Mono>{a.filename || '(unnamed)'}</Mono></Td>
-                  <Td className="text-xs">{a.contentType}</Td>
+                  <Td><Mono><Iso fallback="(unnamed)">{a.filename}</Iso></Mono></Td>
+                  <Td className="text-xs"><Iso>{a.contentType}</Iso></Td>
                   <Td className="whitespace-nowrap text-xs">{formatBytes(a.size)}</Td>
                   <Td className="max-w-xs"><Mono className="text-slate-400">{a.sha256}</Mono></Td>
                 </tr>
@@ -247,7 +247,7 @@ export function ThreatIntelTab({ inv }) {
             {ti.map((r, i) => (
               <tr key={i}>
                 <Td className="text-xs">{label(r.provider)}</Td>
-                <Td className="max-w-xs"><Mono>{defangText(r.indicator)}</Mono></Td>
+                <Td className="max-w-xs"><Mono><Iso>{defangText(r.indicator)}</Iso></Mono></Td>
                 <Td className="text-xs">{label(r.indicatorType)}</Td>
                 <Td><Badge tone={r.status === 'ok' ? 'safe' : r.status === 'not_found' ? 'neutral' : 'moderate'}>{label(r.status)}</Badge></Td>
                 <Td><Badge tone={verdictTone(r.verdict)}>{label(r.verdict)}</Badge></Td>
@@ -260,9 +260,9 @@ export function ThreatIntelTab({ inv }) {
       ) : <p className="text-sm text-slate-500">No provider results.</p>}
       {skipped.length > 0 && (
         <details className="rounded border border-line bg-panel-2">
-          <summary className="cursor-pointer px-3 py-2 text-sm text-slate-300">Not looked up ({skipped.length})</summary>
+          <summary className="cursor-pointer px-3 py-2 text-sm text-slate-300 max-lg:py-2.5">Not looked up ({skipped.length})</summary>
           <ul className="border-t border-line p-3 text-xs">
-            {skipped.map((s, i) => <li key={i} className="py-0.5"><Mono>{defangText(s.indicator)}</Mono> <span className="text-slate-500">· {label(s.reason)}</span></li>)}
+            {skipped.map((s, i) => <li key={i} className="py-0.5"><Mono><Iso>{defangText(s.indicator)}</Iso></Mono> <span className="text-slate-500">· {label(s.reason)}</span></li>)}
           </ul>
         </details>
       )}
@@ -293,10 +293,10 @@ export function MitreTab({ mappings = [] }) {
               <Badge tone={confTone[m.confidence] ?? 'neutral'} className="ml-auto">{label(m.confidence)} confidence</Badge>
             </div>
             <p className="mt-0.5 text-xs text-slate-500">Tactic: {m.tactic}</p>
-            {m.explanation && <p className="mt-2 text-sm text-slate-400">{m.explanation}</p>}
+            {m.explanation && <p className="mt-2 text-sm text-slate-400"><Iso>{m.explanation}</Iso></p>}
             {m.supportingEvidence?.length > 0 && (
               <ul className="mt-2 list-disc pl-5 text-xs text-slate-400">
-                {m.supportingEvidence.map((s, i) => <li key={i} className="break-words">{defangText(s)}</li>)}
+                {m.supportingEvidence.map((s, i) => <li key={i} className="break-words"><Iso>{defangText(s)}</Iso></li>)}
               </ul>
             )}
             {url && (
@@ -324,7 +324,7 @@ function List({ title, items }) {
   return (
     <div>
       <h4 className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</h4>
-      <ul className="list-disc pl-5 text-sm text-slate-300">{items.map((x, i) => <li key={i} className="break-words">{defangText(x)}</li>)}</ul>
+      <ul className="list-disc pl-5 text-sm text-slate-300">{items.map((x, i) => <li key={i} className="break-words"><Iso>{defangText(x)}</Iso></li>)}</ul>
     </div>
   );
 }
@@ -342,10 +342,10 @@ export function AiSummaryTab({ ai }) {
   return (
     <div className="flex flex-col gap-4">
       <Notice tone="info">AI interpretation by {ai.model || 'Gemini'}: a hypothesis to guide the analyst, not evidence. It cannot change the deterministic score beyond its ±10 modifier ({ai.confidenceModifier > 0 ? '+' : ''}{ai.confidenceModifier ?? 0} applied).</Notice>
-      {r.summary && <p className="whitespace-pre-wrap text-sm text-slate-200">{defangText(r.summary)}</p>}
+      {r.summary && <p className="whitespace-pre-wrap text-sm text-slate-200"><Iso>{defangText(r.summary)}</Iso></p>}
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
-        {r.impersonationAssessment && <div><dt className="text-xs uppercase tracking-wider text-slate-500">Impersonation</dt><dd className="text-slate-300">{defangText(r.impersonationAssessment)}</dd></div>}
-        {r.likelyObjective && <div><dt className="text-xs uppercase tracking-wider text-slate-500">Likely objective</dt><dd className="text-slate-300">{defangText(r.likelyObjective)}</dd></div>}
+        {r.impersonationAssessment && <div><dt className="text-xs uppercase tracking-wider text-slate-500">Impersonation</dt><dd className="text-slate-300"><Iso>{defangText(r.impersonationAssessment)}</Iso></dd></div>}
+        {r.likelyObjective && <div><dt className="text-xs uppercase tracking-wider text-slate-500">Likely objective</dt><dd className="text-slate-300"><Iso>{defangText(r.likelyObjective)}</Iso></dd></div>}
       </dl>
       <div className="grid gap-4 md:grid-cols-2">
         <List title="Phishing indicators" items={r.phishingIndicators} />
@@ -358,11 +358,11 @@ export function AiSummaryTab({ ai }) {
       {r.mitreMappings?.length > 0 && (
         <div>
           <h4 className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">AI-suggested techniques (allow-listed)</h4>
-          <ul className="text-sm text-slate-300">{r.mitreMappings.map((m, i) => <li key={i}><span className="font-mono text-info">{m.techniqueId}</span> · {m.rationale}</li>)}</ul>
+          <ul className="text-sm text-slate-300">{r.mitreMappings.map((m, i) => <li key={i}><span className="font-mono text-info">{m.techniqueId}</span> · <Iso fallback="">{m.rationale}</Iso></li>)}</ul>
         </div>
       )}
       {ai.unverifiedIocsDropped?.length > 0 && (
-        <Notice tone="moderate">Dropped {ai.unverifiedIocsDropped.length} indicator(s) the AI mentioned that were not found in the email: {ai.unverifiedIocsDropped.map(defangText).join(', ')}</Notice>
+        <Notice tone="moderate">Dropped {ai.unverifiedIocsDropped.length} indicator(s) the AI mentioned that were not found in the email: <Iso>{ai.unverifiedIocsDropped.map(defangText).join(', ')}</Iso></Notice>
       )}
     </div>
   );

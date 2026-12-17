@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, FileUp, Paperclip, Play, ShieldAlert, X } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { Badge, Button, Card, ErrorState, Field, Notice, PageHeader, Tabs, TextArea, Toggle, cx } from '../components/ui.jsx';
+import { Badge, Button, Card, ErrorState, Field, Iso, Notice, PageHeader, Tabs, TextArea, Toggle, cx } from '../components/ui.jsx';
 import { addr, formatBytes, formatDate } from '../lib/format.js';
 
 // Server is authoritative (MAX_EML_BYTES: 4 MB on Vercel, 5 MB locally); this only avoids pointless uploads.
@@ -77,7 +77,7 @@ export default function Analyze() {
     <>
       <PageHeader title="Email Analysis" description="Upload an .eml file or paste the raw message (headers + body). Preview is local-only; nothing is saved until you run the analysis." />
       <div className="grid gap-6 lg:grid-cols-5">
-        <div className="flex flex-col gap-6 lg:col-span-3">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-3">
           <Card>
             <Tabs
               tabs={[{ id: 'upload', label: 'Upload .eml' }, { id: 'paste', label: 'Paste raw email' }]}
@@ -98,7 +98,7 @@ export default function Analyze() {
                   {file ? (
                     <div className="flex items-center gap-2 text-sm text-slate-200">
                       <Paperclip className="h-4 w-4" aria-hidden="true" />
-                      <span className="break-all font-mono">{file.name}</span>
+                      <span className="break-all font-mono"><Iso>{file.name}</Iso></span>
                       <span className="text-slate-500">({formatBytes(file.size)})</span>
                       <button type="button" aria-label="Remove file" onClick={() => pickFile(null)} className="rounded p-0.5 text-slate-400 hover:text-white"><X className="h-4 w-4" /></button>
                     </div>
@@ -135,7 +135,7 @@ export default function Analyze() {
           {runError && <ErrorState error={runError} title="Analysis failed" />}
         </div>
 
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <Card title="Pre-analysis preview" className="lg:sticky lg:top-6">
             {previewError ? <ErrorState error={previewError} title="Could not parse this email" /> :
               preview ? <PreviewPanel p={preview} /> : (
@@ -150,9 +150,9 @@ export default function Analyze() {
 
 function Row({ k, children }) {
   return (
-    <div className="grid grid-cols-[6.5rem_1fr] gap-2 py-1.5 text-sm">
+    <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2 py-1.5 text-sm">
       <dt className="text-slate-500">{k}</dt>
-      <dd className="min-w-0 break-words text-slate-200">{children}</dd>
+      <dd className="min-w-0 break-words text-slate-200 [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
 }
@@ -162,16 +162,16 @@ function PreviewPanel({ p }) {
   return (
     <div className="flex flex-col gap-4">
       <dl className="divide-y divide-line/60">
-        <Row k="Subject">{m.subject || '(no subject)'}</Row>
-        <Row k="From">{addr(m.from)}</Row>
-        <Row k="To">{(m.to ?? []).map(addr).join(', ') || '—'}</Row>
+        <Row k="Subject"><Iso fallback="(no subject)">{m.subject}</Iso></Row>
+        <Row k="From"><Iso>{m.from ? addr(m.from) : null}</Iso></Row>
+        <Row k="To">{(m.to ?? []).length ? m.to.map((t, i) => <Fragment key={i}>{i > 0 && ', '}<Iso>{addr(t)}</Iso></Fragment>) : '—'}</Row>
         {m.replyTo?.address && (
           <Row k="Reply-To">
-            {addr(m.replyTo)}{' '}
+            <Iso>{addr(m.replyTo)}</Iso>{' '}
             {m.from?.domain && m.replyTo.domain && m.replyTo.domain !== m.from.domain && <Badge tone="moderate">differs from From</Badge>}
           </Row>
         )}
-        <Row k="Return-Path">{m.returnPath?.address || '—'}</Row>
+        <Row k="Return-Path"><Iso>{m.returnPath?.address}</Iso></Row>
         <Row k="Date">{formatDate(m.date)}</Row>
       </dl>
       <div className="flex flex-wrap gap-2">
@@ -186,15 +186,15 @@ function PreviewPanel({ p }) {
         <ul className="flex flex-col gap-1 text-xs">
           {p.attachments.map((a, i) => (
             <li key={`${a.sha256}-${i}`} className="rounded border border-line bg-panel-2 px-2 py-1.5">
-              <span className="break-all font-mono text-slate-200">{a.filename || '(unnamed)'}</span>
-              <span className="text-slate-500"> · {a.contentType} · {formatBytes(a.size)}</span>
+              <span className="break-all font-mono text-slate-200"><Iso fallback="(unnamed)">{a.filename}</Iso></span>
+              <span className="text-slate-500"> · <Iso>{a.contentType}</Iso> · {formatBytes(a.size)}</span>
             </li>
           ))}
         </ul>
       )}
       <div>
         <p className="mb-1 text-xs font-medium uppercase tracking-wider text-slate-500">Plain-text preview</p>
-        <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded border border-line bg-canvas p-3 font-mono text-xs text-slate-300">{p.textPreview || '(no text body)'}</pre>
+        <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded border border-line bg-canvas p-3 font-mono text-xs text-slate-300"><Iso fallback="(no text body)">{p.textPreview}</Iso></pre>
       </div>
     </div>
   );

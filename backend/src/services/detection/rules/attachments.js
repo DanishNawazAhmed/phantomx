@@ -1,4 +1,4 @@
-// Attachment rules R-ATT-001..005 (scoring-and-rules.md §5.4). Filename and extension only: content is not inspected.
+// Attachment rules R-ATT-001..007 (scoring-and-rules.md §5.4; R-ATT-007 added in Phase 8, finding D-03). Filename and extension only: content is not inspected.
 
 const EXECUTABLE = new Set(['exe', 'scr', 'js', 'vbs', 'lnk', 'iso', 'bat', 'cmd', 'ps1', 'msi']);
 const MACRO_OFFICE = new Set(['docm', 'xlsm', 'pptm', 'dotm', 'xltm']);
@@ -106,6 +106,18 @@ export const attachmentRules = [
         parseStatus: parsed.parseStatus ?? 'partial',
         warnings: warnings.slice(0, 5)
       };
+    }
+  },
+  {
+    id: 'R-ATT-007',
+    name: 'Unicode bidi override used to disguise a file name',
+    category: 'attachment',
+    severity: 'high',
+    description: 'The file name contained hidden text-direction characters (for example a right-to-left override), a trick that makes "invoice[RLO]fdp.exe" display as "invoiceexe.pdf". The characters were removed; the name shown is the real one.',
+    evaluate({ parsed }) {
+      return evidenceOf((parsed.attachments ?? []).filter((a) => a?.hadBidiOverride === true), () => ({
+        note: 'Unicode bidi override used to disguise text'
+      }));
     }
   }
 ];

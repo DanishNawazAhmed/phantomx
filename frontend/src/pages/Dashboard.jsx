@@ -4,8 +4,8 @@ import { Activity, FileSearch, Gauge, ShieldAlert, Target, HelpCircle } from 'lu
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../services/api.js';
 import { useApi } from '../hooks/useApi.js';
-import { AsyncView, Badge, Button, ButtonLink, Card, EmptyState, Mono, PageHeader, RiskBadge, Select, Table, Td, Th } from '../components/ui.jsx';
-import { formatDate, formatPercent, label, verdictTone } from '../lib/format.js';
+import { AsyncView, Badge, Button, ButtonLink, Card, EmptyState, Iso, Mono, PageHeader, RiskBadge, Select, Table, Td, Th } from '../components/ui.jsx';
+import { formatDate, formatPercent, label, stripBidi, verdictTone } from '../lib/format.js';
 
 const RISK_COLORS = { low: '#10b981', moderate: '#f59e0b', high: '#ef4444', critical: '#dc2626' };
 const TOOLTIP_STYLE = { background: '#111827', border: '1px solid #1f2937', borderRadius: 6, color: '#e2e8f0', fontSize: 12 };
@@ -117,7 +117,7 @@ function DashboardBody({ d }) {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-5">
-        <Card title="Recent investigations" className="xl:col-span-3" actions={<Link to="/investigations" className="text-xs text-info hover:underline">View all</Link>}>
+        <Card title="Recent investigations" className="xl:col-span-3" actions={<Link to="/investigations" className="text-xs text-info hover:underline max-lg:inline-flex max-lg:min-h-10 max-lg:items-center">View all</Link>}>
           {d.recentInvestigations?.length ? (
             <Table>
               <thead><tr><Th>Incident</Th><Th>Subject</Th><Th>Risk</Th><Th>Verdict</Th><Th>Date</Th></tr></thead>
@@ -125,7 +125,7 @@ function DashboardBody({ d }) {
                 {d.recentInvestigations.map((i) => (
                   <tr key={i.id} className="hover:bg-panel-2/60">
                     <Td><Link to={`/investigations/${i.id}`} className="font-mono text-xs text-info hover:underline">{i.incidentId}</Link></Td>
-                    <Td className="max-w-xs truncate" title={i.subject}>{i.subject || '(no subject)'}</Td>
+                    <Td className="max-w-xs truncate" title={stripBidi(i.subject) || undefined}><Iso fallback="(no subject)">{i.subject}</Iso></Td>
                     <Td><RiskBadge level={i.riskLevel} score={i.riskScore} /></Td>
                     <Td>{i.feedbackLabel ? <Badge>{label(i.feedbackLabel)}</Badge> : <span className="text-xs text-slate-500">Unlabelled</span>}</Td>
                     <Td className="whitespace-nowrap text-xs text-slate-400">{formatDate(i.createdAt)}</Td>
@@ -136,13 +136,13 @@ function DashboardBody({ d }) {
           ) : <EmptyState title="No investigations" />}
         </Card>
 
-        <Card title="Recent IOC discoveries" className="xl:col-span-2" actions={<Link to="/iocs" className="text-xs text-info hover:underline">IOC Explorer</Link>}>
+        <Card title="Recent IOC discoveries" className="xl:col-span-2" actions={<Link to="/iocs" className="text-xs text-info hover:underline max-lg:inline-flex max-lg:min-h-10 max-lg:items-center">IOC Explorer</Link>}>
           {d.recentIocs?.length ? (
             <ul className="flex flex-col divide-y divide-line/60">
               {d.recentIocs.map((ioc) => (
                 <li key={ioc.id} className="flex items-start justify-between gap-3 py-2">
                   <div className="min-w-0">
-                    <Mono>{ioc.defangedValue}</Mono>
+                    <Mono><Iso>{ioc.defangedValue}</Iso></Mono>
                     <p className="mt-0.5 text-xs text-slate-500">{label(ioc.type)} · {label(ioc.sourceLocation)}</p>
                   </div>
                   <Badge tone={verdictTone(ioc.reputationStatus)}>{label(ioc.reputationStatus)}</Badge>

@@ -68,7 +68,7 @@ function Health() {
     <Card title="System health" actions={<Button size="sm" variant="ghost" icon={Activity} onClick={reload} loading={loading && Boolean(data)}>Check again</Button>}>
       <AsyncView loading={loading} error={error} data={data} onRetry={reload}>
         {(d) => (
-          <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
+          <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-y-2 text-sm">
             <dt className="text-slate-500">API</dt>
             <dd><Badge tone={d.status === 'ok' ? 'safe' : 'high'} dot>{d.status === 'ok' ? 'Online' : label(d.status)}</Badge></dd>
             <dt className="text-slate-500">Database</dt>
@@ -295,7 +295,7 @@ function ScoringForm({ data, onSaved }) {
       </fieldset>
 
       <details className="rounded border border-line bg-panel-2/40 p-3" open={Object.keys(errors).some((k) => k.startsWith('ruleWeights.')) || undefined}>
-        <summary className="cursor-pointer text-sm font-semibold text-slate-200">Rule weights ({Object.keys(form.ruleWeights).length} rules)</summary>
+        <summary className="cursor-pointer text-sm font-semibold text-slate-200 max-lg:py-2.5">Rule weights ({Object.keys(form.ruleWeights).length} rules)</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {Object.keys(form.ruleWeights).map((k) => (
             <NumberField key={k} name={`ruleWeights.${k}`} label={k} value={form.ruleWeights[k]} onChange={set('ruleWeights', k)}

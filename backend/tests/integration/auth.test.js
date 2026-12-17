@@ -24,7 +24,8 @@ describe('GET /api/health', () => {
   it('reports ok with db up, without auth', async () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ status: 'ok', db: 'up', version: expect.any(String) });
+    expect(res.body).toMatchObject({ status: 'ok', db: 'up' });
+    expect(res.body).not.toHaveProperty('version'); // Phase 8 A12 (D-10)
   });
 
   it('sets security headers from helmet', async () => {

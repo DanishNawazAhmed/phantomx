@@ -19,12 +19,13 @@
 | 5 | AI SOC Assistant, incident reports (JSON/PDF), feedback, IOC list/export, metrics, settings endpoints | ✅ Done, security-reviewed, pushed (`5a7ef64`) |
 | 6 | Frontend pages 1–10 | ✅ **Done and pushed** (passed Alan's Phase 6 security review, P6-0..P6-4 fixed) |
 | 7 | Gmail OAuth + IMAP mailbox integration, two-stage triage, Mailbox Scanner page | ✅ **Done and pushed** (contract `docs/phase7/interfaces.md`). Backend by Alan, page by Gemini. Security reviews: page by Alan (PASS, L1–L3 fixed), backend by Ghost (H1 reverse Gmail linking, M1, M2, L1–L5, then N1, N2, I1, I2 — all fixed and re-verified). Live Gmail test not done yet (needs owner's OAuth client) |
-| 8 | End-to-end verification and bug bash | ❌ Not started |
+| 8 | Hardening, mobile layout, e2e QA, security bug bash | ✅ **Done and pushed** (plan `docs/phase8/plan.md`, findings `docs/phase8/security-findings.md`, QA `docs/phase8/qa-report.md`). Backend hardening by Fade, mobile layout by Gemini, e2e by Mark, bug bash by Alan, review by Ghost (F1–F7 fixed), docs by Carl. Live provider/Gmail tests still need the owner's keys |
 | 9 | Deploy to Vercel + Atlas, final README | ❌ Not deployed. `vercel.json` + `api/index.js` exist but no Vercel project has been created for PhantomX |
 
 **Git state at snapshot:**
 ```
-(Phase 7 commit)                                                                    ← origin/main
+(Phase 8 commit)                                                                    ← origin/main
+(Phase 7 commit) Phase 7: Gmail OAuth + IMAP mailbox, triage, Mailbox Scanner
 fbf9a20 Phase 6: frontend pages 1-10 + security review fixes
 5a7ef64 Phase 5: assistant, reports, feedback, IOC export, metrics, settings
 b45030d Phase 4: security review fixes (Alan)
@@ -32,7 +33,7 @@ c8dda82 Phase 4: investigations pipeline, threat intel, Gemini AI, MITRE, scorin
 e6b5ddb Phase 3: security review fixes (Alan) + owner fixes
 e53cbcc Phase 3: forensics core (ingestion, auth forensics, rules, IOCs)
 434622c Phase 1 design docs + Phase 2 scaffolding: env, db, health, auth
-Uncommitted: nothing (Phase 6 pushed).
+Uncommitted: nothing (Phase 8 pushed).
 Only this file (docs/HANDOFF.md) is the handoff of record; other agents' copies outside the repo are superseded.
 ```
 
@@ -205,7 +206,7 @@ PhantomX/
 | Rate limiting | `middleware/rateLimiters.js` | per user (or IP) / 15 min: auth 10, preview 30, investigate 20, tiLookup 20, assistant 30, mailboxSync 10, general 300. **Mongo-backed store in production** (`MongoRateLimitStore`, `RateLimitHit`), memory locally |
 | Email ingestion + safe preview (Module A) | `POST /api/investigations/preview`, `services/email/*`, `middleware/upload.js` | `.eml` multipart or JSON `{rawEmail}`; memory only; size cap `MAX_EML_BYTES`; binary/empty rejected; malformed MIME → `parseStatus: 'partial'` + `parseWarnings`; bidi/control chars stripped from preview; nothing saved |
 | Auth & header forensics (Module C) | `services/email/authForensics.js`, `receivedHops.js` | SPF/DKIM/DMARC classified `pass|fail|softfail|neutral|none|unknown`, alignment (dkimAligned only from passing signatures, else null), Received hop chain, "Header-Observed (Unverified Independently)" disclaimer; no Received-SPF fallback in trusted mode |
-| Rule engine (Module B) | `services/detection/**` | 25 rules (R-IMP-001..005, R-HDR-001..002, R-URL-001..007, R-ATT-001..006, R-SE-001..005); ReDoS-safe regexes; Unicode homograph handling |
+| Rule engine (Module B) | `services/detection/**` | 27 rules (R-IMP-001..005, R-HDR-001..002, R-URL-001..007, R-ATT-001..007, R-SE-001..006; R-ATT-007 bidi-disguised filename and R-SE-006 bidi in subject added in Phase 8); ReDoS-safe regexes; Unicode homograph handling |
 | IOC extraction (Module G service) | `services/ioc/*` | url/domain/ipv4/email/filename/sha256, dedupe, defang, private/reserved IP exclusion, CSV formula-injection neutralisation (`exportCsv.js`). HTTP routes: see §5.2 |
 | Threat intel (Module E) | `services/threat-intelligence/**` | see §7 |
 | Gemini analysis (Module D) | `services/ai/**` | see §9 |
@@ -253,6 +254,18 @@ Contract: `docs/phase6/interfaces.md`. React 18 + React Router 6 + Tailwind v4 +
 | Security review: Gemini page (Alan) | Alan | PASS, L1–L3 + I1 fixed |
 | Security review: backend (Ghost) | Ghost | H1, M1, M2, L1–L5 fixed and re-verified CLOSED; follow-ups N1 (no revoke of a live connection's grant on cancel/expiry/mismatch), N2 (revoke on failed confirm → 502), I1, I2 fixed by Alan |
 | Live Gmail test | Owner + Rex | not done (needs the owner's Google OAuth client in the vault) |
+
+### 5.2d Phase 8 — done
+
+| Item | Owner | Status |
+|---|---|---|
+| Stale `processing` sweep (failed/`timeout`, `PROCESSING_STALE_MINUTES` 2–1440, default 5); strict empty query schemas on every route incl. `/health`; TI budget env in `config/env.js`; per-user TI cap now covers investigations; shared TI rate-limit state in Mongo | Fade | built + tests |
+| Security: weak/placeholder `JWT_SECRET` rejected (stricter on Vercel/production); stack traces only with `DEBUG_ERRORS` locally; Mongo limiter store forced in production; login throttle (account+IP 10/15 min, account ceiling 50/15 min, HMAC keys); `TRUST_PROXY`; 72-byte password limit at register; bidi stripping in stored fields + rules R-ATT-007/R-SE-006; mailparser auto-linking off; `Cache-Control: no-store` + API CSP; `/health` → `{status, db, time}`; CSV guard (NFKC, leading whitespace/format chars); error code `INTERNAL` only | Fade | built + tests; Ghost review F1–F7 fixed |
+| Mobile/tablet layout: drawer nav below `lg` (focus trap, Esc, inert), no horizontal scroll at 360/768 px on all pages, 40 px touch targets, `<Iso>`/`stripBidi` on all email-derived text, version removed from System Status, register 72-byte check | Gemini | built + tests; Ghost review: no High/Medium, Infos fixed |
+| e2e contract + mailbox tests (`backend/tests/e2e/`) and QA report | Mark | done |
+| Security bug bash (16 findings; D-06, D-08, D-09, D-12, D-16 accepted/deferred) | Alan | done |
+| Contract, scoring, threat-model and setup docs aligned | Carl | done |
+| Live check at 360 and 768 px in a browser (all 10 pages, drawer, RLO subject) | Rex | done |
 
 ### 5.3 Not yet implemented
 - `SystemStatus.jsx` (Phase 2) is kept but no longer routed.
@@ -326,13 +339,15 @@ All keys come only from `getEnv()`; missing keys turn the feature off (`unconfig
 ### 7.7 Environment variables (`backend/.env.example`; values never committed)
 ```
 NODE_ENV=development  PORT=5000
-MONGODB_URI=        (required)          JWT_SECRET= (required, ≥32 chars)   JWT_EXPIRES_IN=2h
+MONGODB_URI=        (required)          JWT_SECRET= (required, generate it: node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"; weak/placeholder values rejected)   JWT_EXPIRES_IN=2h
 CORS_ORIGIN=http://localhost:5173       FRONTEND_URL=http://localhost:5173
 MAX_EML_BYTES=5242880   (set 4194304 on Vercel: 4.5 MB body limit)
 GEMINI_API_KEY=   GEMINI_MODEL=gemini-3.8-flash
 VT_API_KEY=   URLHAUS_API_KEY=   ABUSEIPDB_API_KEY=
 GOOGLE_CLIENT_ID=   GOOGLE_CLIENT_SECRET=   GOOGLE_REDIRECT_URI=http://localhost:5000/api/mailbox/gmail/callback
 MAILBOX_ENCRYPTION_KEY=   (64 hex chars)
+PROCESSING_STALE_MINUTES=5   (2–1440)   DEBUG_ERRORS=   (local only, never on Vercel)
+TRUST_PROXY=   (unset = 1 on Vercel, false elsewhere)   RATE_LIMIT_STORE=   (memory = local/tests only; production forces mongo)
 ```
 Frontend: `VITE_API_URL=/api` (Vite proxies `/api` → `:5000` in dev; same origin on Vercel). How to obtain each key: `docs/setup/api-keys.md`.
 
@@ -481,15 +496,16 @@ Consent false → `completed`, AI `skipped_no_consent`. Consent true without key
 
 ## 11. Known bugs, errors and unresolved issues
 
-1. **No real-provider or real-browser-device testing yet for the frontend:** jsdom tests + one desktop live smoke test only; mobile layout check is in Phase 8.
-2. **Stuck `processing` records possible:** the pipeline runs inside the request. If the serverless function is killed (timeout) after the `processing` doc is saved, it stays `processing` forever. (Thrown errors are handled: pipeline errors → `failed/pipeline_error`, save/IOC-insert errors → `failed/persist_error`.) Fix idea: a sweep that marks `processing` older than N minutes as `failed`, or filter them in lists.
-3. **Per-user daily TI cap covers manual lookups only**; investigations are bounded by the global daily provider budget and the `investigate` limiter (runInvestigation does not receive userId).
-4. **TI daily budget env vars** are parsed in `dailyQuota.js`, not `config/env.js` (move later for consistency).
-5. **Routes without a query schema ignore extra query strings** (documented in §4 of the contract); strict empty schemas planned for Phase 8. The code and `.env.example` are the source of truth if docs disagree.
+1. **No real-device testing yet:** jsdom tests plus a desktop browser check at 360/768 px widths (Phase 8); not tested on a physical phone.
+2. ~~Stuck `processing` records~~ **Resolved in Phase 8** (stale sweep → failed/`timeout`). Original note: the pipeline runs inside the request. If the serverless function is killed (timeout) after the `processing` doc is saved, it stays `processing` forever. (Thrown errors are handled: pipeline errors → `failed/pipeline_error`, save/IOC-insert errors → `failed/persist_error`.) Fix idea: a sweep that marks `processing` older than N minutes as `failed`, or filter them in lists.
+3. ~~Per-user TI cap covers manual lookups only~~ **Resolved in Phase 8** (cap covers investigations too). Original note: investigations are bounded by the global daily provider budget and the `investigate` limiter (runInvestigation does not receive userId).
+4. ~~TI budget env vars outside `config/env.js`~~ **Resolved in Phase 8.** Original note: parsed in `dailyQuota.js`, not `config/env.js` (move later for consistency).
+5. ~~Extra query strings ignored~~ **Resolved in Phase 8** (strict empty query schemas, incl. `/health`). Original note: routes without a query schema ignored extra query strings (documented in §4 of the contract); strict empty schemas planned for Phase 8. The code and `.env.example` are the source of truth if docs disagree.
 6. **React Router 6.x advisories** (`npm audit`): open redirect via backslash paths, SSR hydration, matchPath ReDoS. Not exploitable today (no SSR, no user-supplied navigation); v7 upgrade deferred because the spec pins v6.
 7. **Vercel Node version** must be set to 22+ in the Vercel project settings at deploy time.
 8. **No real-provider testing yet** — behaviour against live VT/URLhaus/AbuseIPDB/Gemini is unverified (mocks only).
-9. **`recentRateLimited`** in `/api/threat-intel/status` is per serverless instance (memory), so it may be inaccurate on Vercel.
+9. ~~`recentRateLimited` per instance~~ **Resolved in Phase 8** (stored in Mongo).
+13. **Accepted/deferred from the Phase 8 bug bash** (`docs/phase8/security-findings.md`): D-06 register email enumeration, D-08 no JWT revocation, D-09 no per-user storage quota, D-12 and D-16 (React Router advisories, not applicable). A Phase 8 note: a consented investigation can use up to 12 of the user's 100 daily TI units (about 8 per day).
 10. **JWT can't be revoked** before its 2 h expiry (no `tokenVersion`); no password-change/reset flow.
 11. **Cascade:** DELETE investigation now unlinks TriagedMessage (Phase 7).
 12. Gemini model deprecation facts came from teammate Carl's check of Google docs; re-verify `gemini-3.8-flash` availability when the key is added.
@@ -498,7 +514,7 @@ Consent false → `completed`, AI `skipped_no_consent`. Consent true without key
 
 ## 12. Security considerations
 
-**In place:** helmet; locked CORS (`CORS_ORIGIN`); `x-powered-by` off; `trust proxy 1`; strict Zod on every body/query/param (unknown keys rejected); `asyncHandler` everywhere; central error handler (no stack traces in production, generic 500s); logger with secret redaction, no email bodies logged; `sanitizeFilter` (operators only via `mongoose.trusted()`, regex input escaped); owner scoping + 404 on every investigation/TI read/delete; JWT HS256 pinned, user must exist; bcrypt; rate limits (Mongo store in prod); 100 kb global JSON; multer memory only, size cap, binary/empty rejection, malformed multipart → 400 not 500; ReDoS-safe regexes; bidi/control-char stripping in previews; Unicode homograph detection; consent gate for every outbound call; SSRF-safe TI (fixed provider hosts only, private/reserved/non-canonical IPs refused); URL token/secret stripping before TI; prompt-injection delimiters + delimiter neutralisation + IOC verification + MITRE allowlist + modifier clamp; recipient redaction before Gemini; CSV formula-injection neutralisation; DTOs never expose `userId`/`passwordHash`; strict CSP and security headers for the SPA in `vercel.json`.
+**In place:** helmet; locked CORS (`CORS_ORIGIN`); `x-powered-by` off; `trust proxy` from `TRUST_PROXY` (1 on Vercel, off elsewhere); strict Zod on every body/query/param (unknown keys rejected); `asyncHandler` everywhere; central error handler (stack traces only with `DEBUG_ERRORS` locally, generic 500s with code `INTERNAL`); `Cache-Control: no-store` and `default-src 'none'` CSP on `/api`; login throttle per account+IP and per account; weak `JWT_SECRET` rejected at startup; bidi characters stripped from stored and displayed email fields; logger with secret redaction, no email bodies logged; `sanitizeFilter` (operators only via `mongoose.trusted()`, regex input escaped); owner scoping + 404 on every investigation/TI read/delete; JWT HS256 pinned, user must exist; bcrypt; rate limits (Mongo store in prod); 100 kb global JSON; multer memory only, size cap, binary/empty rejection, malformed multipart → 400 not 500; ReDoS-safe regexes; bidi/control-char stripping in previews; Unicode homograph detection; consent gate for every outbound call; SSRF-safe TI (fixed provider hosts only, private/reserved/non-canonical IPs refused); URL token/secret stripping before TI; prompt-injection delimiters + delimiter neutralisation + IOC verification + MITRE allowlist + modifier clamp; recipient redaction before Gemini; CSV formula-injection neutralisation; DTOs never expose `userId`/`passwordHash`; strict CSP and security headers for the SPA in `vercel.json`.
 
 **Must hold in future phases:**
 - Frontend: never `dangerouslySetInnerHTML` raw email; plain text by default; Safe HTML Preview = DOMPurify (strip script/handlers/form/iframe, block remote images) inside `<iframe sandbox="" srcDoc>`; never auto-open links or attachments; no hardcoded `localhost` (use `VITE_API_URL`); consent text must mention Google free-tier review of Gemini data.
@@ -553,8 +569,9 @@ To enable real integrations, put keys in `backend/.env` locally (git-ignored) fo
 ## 14. Testing
 
 ### 14.1 Completed (actually executed)
-- Backend: **57 test files, 1050 passed, 1 skipped, 0 failed** on 2026-12-17 (Phase 7 tree), incl. mailbox crypto (round-trip, tamper, wrong AAD), OAuth state CSRF + PKCE + confirm step (cross-user 404 + revoke rules), IMAP SSRF host guard (IPv4/IPv6 special ranges, DNS rebinding via resolved-IP dial), size limits and byte budget, sync isolation (zero TI/Gemini/fetch calls), idempotent re-sync, reconnect upsert, IDOR, unconfigured 503, delete cascade.
-- Frontend: **15 test files, 96 passed** (page tests for all 11 pages, sanitizer, defang, Phase 6 security suite); `npm run build` OK.
+- Backend: **68 test files, 1173 passed, 1 skipped, 0 failed** on 2026-12-17 (Phase 8 tree, run by Rex; Fade ran it 4× with the same result), incl. e2e contract/mailbox tests, stale sweep, strict query, TI cap, login throttle, JWT secret rules, bidi rules, CSV guard. Phase 7 tree (57 files, 1050 passed) covered incl. mailbox crypto (round-trip, tamper, wrong AAD), OAuth state CSRF + PKCE + confirm step (cross-user 404 + revoke rules), IMAP SSRF host guard (IPv4/IPv6 special ranges, DNS rebinding via resolved-IP dial), size limits and byte budget, sync isolation (zero TI/Gemini/fetch calls), idempotent re-sync, reconnect upsert, IDOR, unconfigured 503, delete cascade.
+- Frontend: **17 test files, 114 passed** (page tests for all 11 pages, sanitizer, defang, Phase 6 security suite, Layout drawer, bidi); `npm run build` OK.
+- Phase 8 browser layout check (dev servers, fake user, synthetic email): 10 pages at 360 and 768 px, no horizontal scroll; drawer opens, traps focus, sets inert, closes on Esc and returns focus; RLO subject shown in `<bdi>` with the control character removed.
 - Live Phase 7 smoke (dev server, no Google keys): `/mailbox/status` 200 with `configured` false, other mailbox routes 503 `UNCONFIGURED`, `DELETE /mailbox` 204, callback 302 `?error=unconfigured`, Mailbox Scanner page shows the unconfigured card, privacy notice and the `invalid_state` notice with no links.
 - Live Phase 6 smoke test (dev servers, in-memory Mongo, fake data, no keys): register → paste email → safe preview → full analysis → all 8 detail tabs → sandboxed HTML preview (no href/script/remote content) → Threat Intel, IOC Explorer, Assistant, Reports (generate + preview), Settings, Dashboard; no errors, no live external links except MITRE references.
 - Phase 5 coverage: assistant (mocked Gemini, consent gate, redaction, verifyIocs, caps), reports (buildReport defanging, PDF render, upsert race, filenames), metrics, settings bounds, feedback (owner 200 / other user 404 / 401 / bad label, extra field, oversize notes, operator → 400), IOC list/export (scoping, filters, CSV injection, evidence defanging, 5000 cap, export limiter), delete cascade, persist-failure handling, no `cached` in DTO, daily TI quota (atomic concurrency, UTC rollover, fail-closed).
@@ -565,14 +582,14 @@ To enable real integrations, put keys in `backend/.env` locally (git-ignored) fo
 ### 14.2 Still required
 - Live Gmail test with the owner's own OAuth client (Testing mode, read-only scope), incl. confirming Google's revoke scope (N1 note).
 - Live tests with real free-tier keys (VT, URLhaus, AbuseIPDB, Gemini) on synthetic fixtures only.
-- `npm run build`, Vercel preview deploy smoke test (cold start, 4 MB cap, Mongo rate limit store, CSP doesn't break the SPA), mobile layout check.
-- Phase 8 bug bash.
+- Vercel preview deploy smoke test (cold start, 4 MB cap, Mongo rate limit store, XFF/`TRUST_PROXY` behaviour, CSP doesn't break the SPA).
+- Check on a physical phone after deploy.
 
 ---
 
 ## 15. The exact next development task
 
-1. Report Phase 7 to the owner → **ask approval for Phase 8** (hardening + QA: full builds/tests, mobile layout check, strict empty query schemas, stuck-`processing` sweep, security bug bash, live provider tests once keys are in the vault).
+1. Report Phase 8 to the owner → **ask approval for Phase 9** (Vercel + Atlas deploy). Needs the owner's keys in the OpenBot vault first (Atlas URI, generated JWT secret, optional Gemini/VT/URLhaus/AbuseIPDB, Google OAuth client, encryption key).
 2. Live Gmail testing needs the owner's Google OAuth client in the OpenBot vault (placeholders only: `GOOGLE_CLIENT_ID=<your-client-id>`, `GOOGLE_CLIENT_SECRET=<your-client-secret>`, `GOOGLE_REDIRECT_URI=<callback-url>`, `MAILBOX_ENCRYPTION_KEY=<64-hex>`).
 
 ---
@@ -581,11 +598,9 @@ To enable real integrations, put keys in `backend/.env` locally (git-ignored) fo
 
 | Priority | Task | Owner (planned) | Depends on |
 |---|---|---|---|
-| P0 | Owner approval for Phase 8 | Owner | — |
-| P1 | Fix stuck-`processing` risk (sweep/mark failed) | Rex/Fade | — |
+| P0 | Owner approval for Phase 9 | Owner | — |
 | P3 | Owner adds free keys via OpenBot vault (Atlas URI, Gemini, VT, URLhaus, AbuseIPDB, JWT secret, encryption key) → live real-provider test on synthetic fixtures | Owner + Rex | `docs/setup/api-keys.md` |
 | P3 | Live Gmail test of Phase 7 (read-only scope, Testing mode) | Owner + Rex | Owner's Google OAuth client (vault) |
-| P4 | Phase 8: full builds/tests, synthetic samples, mailbox flow, mobile check, strict empty query schemas, security bug bash (IDOR, injection, XSS) | Alan (security) + Mark (QA) | owner approval |
 | P5 | Phase 9: create Vercel project (Node 22, env vars, `MAX_EML_BYTES=4194304`), Atlas M0 + least-privilege user, add production Gmail redirect URI, deploy, smoke test, final README with diagram/API docs/Gmail Testing-mode setup/limitations | Rex | owner approval + keys |
 | Later | React Router v7 upgrade; JWT `tokenVersion`; DKIM cryptographic verification; field-level encryption of bodies | — | — |
 

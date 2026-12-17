@@ -6,7 +6,7 @@ import { Bot, Info, MessageSquareText, Send, Trash2, User } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useApi } from '../hooks/useApi.js';
 import {
-  PageHeader, Card, Button, RiskBadge, AsyncView, EmptyState, ErrorState, Notice, Field, TextArea, ConfirmButton, cx
+  PageHeader, Card, Button, RiskBadge, AsyncView, EmptyState, ErrorState, Iso, Notice, Field, TextArea, ConfirmButton, cx
 } from '../components/ui.jsx';
 import { formatDate } from '../lib/format.js';
 import { InvestigationSelect, validObjectId } from '../components/gemini/shared.jsx';
@@ -27,7 +27,7 @@ function MessageBubble({ m }) {
       <li className="flex items-start gap-2 rounded border border-line bg-panel-2/60 px-3 py-2 text-sm text-slate-400">
         <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <div className="min-w-0">
-          <p className="whitespace-pre-wrap break-words">{m.content}</p>
+          <p className="whitespace-pre-wrap break-words"><Iso fallback="">{m.content}</Iso></p>
           <p className="mt-1 text-xs text-slate-500">{formatDate(m.createdAt)}</p>
         </div>
       </li>
@@ -41,7 +41,7 @@ function MessageBubble({ m }) {
       </span>
       <div className={cx('min-w-0 max-w-[85%] rounded-lg border px-3 py-2 text-sm', mine ? 'border-info/40 bg-info/10 text-slate-100' : 'border-line bg-panel-2 text-slate-200')}>
         <p className="sr-only">{mine ? 'You said:' : 'Assistant answered:'}</p>
-        <p className="whitespace-pre-wrap break-words" data-testid="message-content">{m.content}</p>
+        <p className="whitespace-pre-wrap break-words"><Iso fallback="" data-testid="message-content">{m.content}</Iso></p>
         <p className="mt-1 text-xs text-slate-500">{mine ? 'You' : 'AI assistant (Gemini)'} · {formatDate(m.createdAt)}</p>
       </div>
     </li>
@@ -114,7 +114,7 @@ function Chat({ investigationId }) {
       <div className="flex flex-col gap-4">
         {investigation && (
           <p className="text-xs text-slate-500">
-            <span className="text-slate-300">{investigation.email?.subject || '(no subject)'}</span> ·{' '}
+            <span className="text-slate-300"><Iso fallback="(no subject)">{investigation.email?.subject}</Iso></span> ·{' '}
             <Link to={`/investigations/${investigationId}`} className="text-info hover:underline">Open investigation</Link>
           </p>
         )}

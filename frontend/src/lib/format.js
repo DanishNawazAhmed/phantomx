@@ -88,6 +88,15 @@ export function defangText(value) {
     .replace(IPV4_RE, (ip) => ip.replace(/\./g, '[.]'));
 }
 
+/**
+ * Removes Unicode bidi controls that can visually reorder text: embeddings/overrides U+202A–202E, isolates U+2066–2069,
+ * marks U+200E/200F and the Arabic letter mark U+061C, plus invisible padding U+200B, U+2060 and U+FEFF.
+ * Same set as backend utils/bidi.js. ZWNJ/ZWJ (U+200C/200D) are kept: real scripts and emoji need them.
+ */
+// eslint-disable-next-line no-misleading-character-class
+const BIDI_CONTROLS = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+export const stripBidi = (s) => (s === null || s === undefined ? s : String(s).replace(BIDI_CONTROLS, ''));
+
 /** Display string for an address object { name, address }. */
 export function addr(a) {
   if (!a) return '—';

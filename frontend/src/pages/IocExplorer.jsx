@@ -7,7 +7,7 @@ import { api, saveBlob } from '../services/api.js';
 import { useApi } from '../hooks/useApi.js';
 import {
   PageHeader, Card, Button, Badge, AsyncView, EmptyState, ErrorState, Notice, Pagination,
-  Field, Input, Select, Toggle, Table, Th, Td, Mono
+  Field, Input, Iso, Select, Toggle, Table, Th, Td, Mono
 } from '../components/ui.jsx';
 import { IOC_TYPES, REPUTATION, label, verdictTone } from '../lib/format.js';
 import { defangText, validObjectId } from '../components/gemini/shared.jsx';
@@ -102,7 +102,7 @@ export default function IocExplorer() {
                 <Select id={repId} value={filters.reputationStatus} onChange={(e) => setFilter('reputationStatus', e.target.value)} options={REPUTATION} placeholder="All reputations" />
               </Field>
             </div>
-            <form className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end" onSubmit={applyText}>
+            <form className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end" onSubmit={applyText}>
               <Field id={qId} label="Search value or evidence">
                 <Input id={qId} type="search" value={draft.q} maxLength={200} placeholder="e.g. example-bank"
                   onChange={(e) => setDraft((d) => ({ ...d, q: e.target.value }))} />
@@ -155,16 +155,16 @@ export default function IocExplorer() {
                   <tbody>
                     {d.items.map((ioc) => (
                       <tr key={ioc.id}>
-                        <Td className="max-w-xs"><Mono>{displayValue(ioc, defanged)}</Mono></Td>
+                        <Td className="max-w-xs"><Mono><Iso>{displayValue(ioc, defanged)}</Iso></Mono></Td>
                         <Td className="whitespace-nowrap">{label(ioc.type)}</Td>
                         <Td><Badge tone={verdictTone(ioc.reputationStatus)}>{label(ioc.reputationStatus)}</Badge></Td>
                         <Td>{ioc.confidence ? <Badge tone={CONFIDENCE_TONE[ioc.confidence] ?? 'neutral'}>{label(ioc.confidence)}</Badge> : '—'}</Td>
                         <Td className="whitespace-nowrap text-xs">{label(ioc.sourceLocation)}</Td>
                         <Td className="max-w-xs text-xs text-slate-400">
-                          <span className="break-words">{ioc.evidence ? (defanged ? defangText(ioc.evidence) : ioc.evidence) : '—'}</span>
+                          <span className="break-words"><Iso>{ioc.evidence ? (defanged ? defangText(ioc.evidence) : ioc.evidence) : null}</Iso></span>
                         </Td>
                         <Td>
-                          <Link to={`/investigations/${ioc.investigationId}`} className="whitespace-nowrap text-xs text-info hover:underline"
+                          <Link to={`/investigations/${ioc.investigationId}`} className="whitespace-nowrap text-xs text-info hover:underline max-lg:inline-flex max-lg:min-h-10 max-lg:items-center"
                             aria-label={`Open investigation ${ioc.investigationId}`}>
                             Open #{String(ioc.investigationId).slice(-6)}
                           </Link>

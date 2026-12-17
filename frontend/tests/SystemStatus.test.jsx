@@ -8,18 +8,19 @@ const okResponse = (body) => Promise.resolve(new Response(JSON.stringify(body), 
 describe('SystemStatus page', () => {
   it('shows a loading state, then API and database status', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
-      okResponse({ status: 'ok', db: 'up', version: '0.1.0', time: new Date().toISOString() })
+      okResponse({ status: 'ok', db: 'up', time: new Date().toISOString() })
     );
     render(<SystemStatus />);
     expect(screen.getByRole('status')).toHaveTextContent(/checking api/i);
     expect(await screen.findByText('Online')).toBeInTheDocument();
     expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(screen.queryByText(/version/i)).not.toBeInTheDocument(); // /api/health no longer exposes a version
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/health$/), expect.any(Object));
   });
 
   it('shows the database as down when the API reports it', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
-      okResponse({ status: 'ok', db: 'down', version: '0.1.0', time: new Date().toISOString() })
+      okResponse({ status: 'ok', db: 'down', time: new Date().toISOString() })
     );
     render(<SystemStatus />);
     expect(await screen.findByText('Down')).toBeInTheDocument();
@@ -30,7 +31,7 @@ describe('SystemStatus page', () => {
     render(<SystemStatus />);
     expect(await screen.findByRole('alert')).toHaveTextContent(/cannot reach the phantomx api/i);
 
-    spy.mockImplementation(() => okResponse({ status: 'ok', db: 'up', version: '0.1.0', time: new Date().toISOString() }));
+    spy.mockImplementation(() => okResponse({ status: 'ok', db: 'up', time: new Date().toISOString() }));
     await userEvent.click(screen.getByRole('button', { name: /refresh/i }));
     expect(await screen.findByText('Online')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

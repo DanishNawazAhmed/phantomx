@@ -4,7 +4,7 @@ import { ArrowLeft, Bot, FileText, Trash2 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useApi } from '../hooks/useApi.js';
 import {
-  AsyncView, Badge, ButtonLink, Card, ConfirmButton, EmptyState, ErrorState, Notice, PageHeader, RiskBadge, TabPanel, Tabs
+  AsyncView, Badge, ButtonLink, Card, ConfirmButton, EmptyState, ErrorState, Iso, Notice, PageHeader, RiskBadge, TabPanel, Tabs
 } from '../components/ui.jsx';
 import RiskGauge from '../components/investigation/RiskGauge.jsx';
 import ScoreBreakdown from '../components/investigation/ScoreBreakdown.jsx';
@@ -68,7 +68,7 @@ function InvestigationView({ inv, onFeedback }) {
   return (
     <>
       <PageHeader
-        title={e.subject || '(no subject)'}
+        title={<Iso fallback="(no subject)">{e.subject}</Iso>}
         description={<span className="font-mono">{inv.incidentId}</span>}
         actions={
           <>
@@ -89,8 +89,8 @@ function InvestigationView({ inv, onFeedback }) {
       <div className="mb-6 grid gap-6 lg:grid-cols-3">
         <Card title="Risk">
           <RiskGauge score={inv.riskScore} level={inv.riskLevel} />
-          <dl className="mt-4 grid grid-cols-[7rem_1fr] gap-y-1.5 text-sm">
-            <dt className="text-slate-500">From</dt><dd className="break-words text-slate-200">{addr(e.from)}</dd>
+          <dl className="mt-4 grid grid-cols-[7rem_minmax(0,1fr)] gap-y-1.5 text-sm">
+            <dt className="text-slate-500">From</dt><dd className="break-words text-slate-200"><Iso>{e.from ? addr(e.from) : null}</Iso></dd>
             <dt className="text-slate-500">Received</dt><dd className="text-slate-200">{formatDate(e.date)}</dd>
             <dt className="text-slate-500">Analysed</dt><dd className="text-slate-200">{formatDate(inv.createdAt)}</dd>
             <dt className="text-slate-500">Source</dt><dd className="text-slate-200">{label(inv.source)}</dd>

@@ -113,7 +113,7 @@ describe('ti/runThreatIntel orchestration', () => {
     expect(threatIntel.filter((r) => r.provider === 'virustotal').every((r) => r.status === 'rate_limited' && r.verdict === 'unknown')).toBe(true);
     expect(threatIntel.find((r) => r.provider === 'urlhaus')).toMatchObject({ status: 'not_found', verdict: 'unknown' });
     expect(threatIntel.find((r) => r.provider === 'abuseipdb')).toMatchObject({ status: 'error', verdict: 'unknown' });
-    expect(getProviderStatus().providers.find((p) => p.provider === 'virustotal').recentRateLimited).toBe(true);
+    expect((await getProviderStatus()).providers.find((p) => p.provider === 'virustotal').recentRateLimited).toBe(true);
   });
 });
 
@@ -168,7 +168,7 @@ describe('ti API keys never leak', () => {
     });
     const run = await runThreatIntel(input({ consent: true }));
     const single = await lookupIndicator({ indicator: 'phx-lure.top', indicatorType: 'domain' });
-    const status = getProviderStatus();
+    const status = await getProviderStatus();
 
     expect(fetchFn).toHaveBeenCalled();
     // The headers do carry the keys (that is how providers authenticate) ...
@@ -185,9 +185,9 @@ describe('ti API keys never leak', () => {
     resetEnvCache();
   });
 
-  it('status reports booleans only', () => {
+  it('status reports booleans only', async () => {
     setKeys({ VT_API_KEY: KEYS.VT_API_KEY });
-    const status = getProviderStatus();
+    const status = await getProviderStatus();
     expect(status).toEqual({
       providers: [
         { provider: 'virustotal', configured: true, recentRateLimited: false },

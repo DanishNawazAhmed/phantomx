@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { badRequest } from '../utils/httpError.js';
 
 /**
@@ -19,3 +20,9 @@ export const validate = (schemas) => (req, _res, next) => {
   }
   next();
 };
+
+/** Strict empty query (Phase 8 A2): routes that take no query string reject any parameter. */
+export const emptyQuerySchema = z.object({}).strict();
+
+/** `?anything=1` on a route without a query → 400 VALIDATION_ERROR. */
+export const noQuery = validate({ query: emptyQuerySchema });

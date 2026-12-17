@@ -83,15 +83,15 @@ export function PendingGrantCard({ pendingId, hasConnection, onConfirmed, onClos
     );
   }
 
-  const address = stripBidi(preview.data?.emailAddress ?? '');
-  const account = stripBidi(user?.email ?? '');
+  const address = preview.data?.emailAddress ?? '';
+  const account = user?.email ?? '';
   return (
     <Card title="Confirm Gmail connection">
       <div className="flex flex-col gap-4">
         <p className="flex items-start gap-2 text-sm text-slate-200">
           <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-info" aria-hidden="true" />
-          <span data-testid="pending-question">
-            Connect Gmail <strong><bdi>{address}</bdi></strong> to your PhantomX account (<bdi>{account}</bdi>)?
+          <span data-testid="pending-question" className="min-w-0 [overflow-wrap:anywhere]">
+            Connect Gmail <strong><bdi>{stripBidi(address)}</bdi></strong> to your PhantomX account (<bdi>{stripBidi(account)}</bdi>)?
           </span>
         </p>
         <p className="text-xs text-slate-500">
