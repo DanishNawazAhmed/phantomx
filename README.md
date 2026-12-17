@@ -7,7 +7,7 @@ Upload or paste a suspicious email, or pull it read-only from a mailbox, and Pha
 
 > **Status: Phase 9 of 9: deployed.** The app runs on Vercel with a MongoDB Atlas database.
 >
-> The public demo runs **without AI and threat-intel keys**: Gemini analysis, the AI assistant and VirusTotal/URLhaus/AbuseIPDB show "not configured", and Gmail connect is unavailable. IMAP connect and the full deterministic analysis (forensics, 27 rules, IOCs, MITRE, scoring, reports) work.
+> The public demo runs **without AI and threat-intel keys**: Gemini analysis, the AI assistant and VirusTotal/URLhaus/AbuseIPDB show "not configured", and Gmail connect is unavailable. IMAP connect and the full deterministic analysis (forensics, 28 rules, IOCs, MITRE, scoring, reports) work.
 
 > [!WARNING]
 > **Use synthetic test emails only.** Don't upload real or sensitive mail to the demo or to any deployment you don't control.
