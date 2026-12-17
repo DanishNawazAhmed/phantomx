@@ -20,11 +20,12 @@
 | 6 | Frontend pages 1–10 | ✅ **Done and pushed** (passed Alan's Phase 6 security review, P6-0..P6-4 fixed) |
 | 7 | Gmail OAuth + IMAP mailbox integration, two-stage triage, Mailbox Scanner page | ✅ **Done and pushed** (contract `docs/phase7/interfaces.md`). Backend by Alan, page by Gemini. Security reviews: page by Alan (PASS, L1–L3 fixed), backend by Ghost (H1 reverse Gmail linking, M1, M2, L1–L5, then N1, N2, I1, I2 — all fixed and re-verified). Live Gmail test not done yet (needs owner's OAuth client) |
 | 8 | Hardening, mobile layout, e2e QA, security bug bash | ✅ **Done and pushed** (plan `docs/phase8/plan.md`, findings `docs/phase8/security-findings.md`, QA `docs/phase8/qa-report.md`). Backend hardening by Fade, mobile layout by Gemini, e2e by Mark, bug bash by Alan, review by Ghost (F1–F7 fixed), docs by Carl. Live provider/Gmail tests still need the owner's keys |
-| 9 | Deploy to Vercel + Atlas, final README | ❌ Not deployed. `vercel.json` + `api/index.js` exist but no Vercel project has been created for PhantomX |
+| 9 | Deploy to Vercel + Atlas, final README | ✅ **Live at https://phantomx-neon.vercel.app** (Vercel Hobby project `phantomx`, auto-deploys from `main`; MongoDB Atlas FREE cluster via the Vercel integration, region iad1). Live smoke test passed. AI/TI/Gmail keys not set yet, so those features show "not configured" |
 
 **Git state at snapshot:**
 ```
-(Phase 8 commit)                                                                    ← origin/main
+(Phase 9 commit)                                                                    ← origin/main
+47cabd0 Phase 8: hardening, mobile layout, e2e QA, security bug bash
 (Phase 7 commit) Phase 7: Gmail OAuth + IMAP mailbox, triage, Mailbox Scanner
 fbf9a20 Phase 6: frontend pages 1-10 + security review fixes
 5a7ef64 Phase 5: assistant, reports, feedback, IOC export, metrics, settings
@@ -33,7 +34,7 @@ c8dda82 Phase 4: investigations pipeline, threat intel, Gemini AI, MITRE, scorin
 e6b5ddb Phase 3: security review fixes (Alan) + owner fixes
 e53cbcc Phase 3: forensics core (ingestion, auth forensics, rules, IOCs)
 434622c Phase 1 design docs + Phase 2 scaffolding: env, db, health, auth
-Uncommitted: nothing (Phase 8 pushed).
+Uncommitted: nothing (Phase 9 pushed).
 Only this file (docs/HANDOFF.md) is the handoff of record; other agents' copies outside the repo are superseded.
 ```
 
@@ -269,7 +270,16 @@ Contract: `docs/phase6/interfaces.md`. React 18 + React Router 6 + Tailwind v4 +
 
 ### 5.3 Not yet implemented
 - `SystemStatus.jsx` (Phase 2) is kept but no longer routed.
-- **Deployment (Phase 9):** Vercel project, Atlas cluster, env vars, Google OAuth production redirect URI.
+- **Optional keys on the live site:** `GEMINI_API_KEY`, `VT_API_KEY`, `URLHAUS_API_KEY`, `ABUSEIPDB_API_KEY`, `GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI` are not set on Vercel yet (owner's free accounts needed). Production Gmail redirect URI will be `https://phantomx-neon.vercel.app/api/mailbox/gmail/callback`.
+
+### 5.4 Phase 9 — deployment (done)
+
+| Item | Status |
+|---|---|
+| Vercel project `phantomx` (Hobby, scope danishnawazahmeds-projects), Git-connected to `DanishNawazAhmed/phantomx` `main` (pushes auto-deploy), Node 26.x (engines `>=22`), region iad1 | done |
+| MongoDB Atlas FREE cluster `phantomx-db` via the Vercel MongoDB Atlas integration (owner accepted the terms); `MONGODB_URI` injected for Production + Preview | done |
+| Vercel env (Production): `MONGODB_URI`, `JWT_SECRET` + `MAILBOX_ENCRYPTION_KEY` (generated locally, piped to `vercel env add --sensitive`, never displayed), `MAX_EML_BYTES=4194304`, `CORS_ORIGIN` = `FRONTEND_URL` = live URL. `NODE_ENV` left unset (Vercel sets production at runtime; setting it would skip devDependencies at build) | done |
+| Final README | Carl |
 - **JWT revocation** (`tokenVersion`): mentioned in threat model R3, not built; there's no password-change endpoint either.
 - **Live tests against real providers:** never run (no keys yet). All TI/Gemini behaviour is verified with mocks only.
 
@@ -571,6 +581,7 @@ To enable real integrations, put keys in `backend/.env` locally (git-ignored) fo
 ### 14.1 Completed (actually executed)
 - Backend: **68 test files, 1173 passed, 1 skipped, 0 failed** on 2026-12-17 (Phase 8 tree, run by Rex; Fade ran it 4× with the same result), incl. e2e contract/mailbox tests, stale sweep, strict query, TI cap, login throttle, JWT secret rules, bidi rules, CSV guard. Phase 7 tree (57 files, 1050 passed) covered incl. mailbox crypto (round-trip, tamper, wrong AAD), OAuth state CSRF + PKCE + confirm step (cross-user 404 + revoke rules), IMAP SSRF host guard (IPv4/IPv6 special ranges, DNS rebinding via resolved-IP dial), size limits and byte budget, sync isolation (zero TI/Gemini/fetch calls), idempotent re-sync, reconnect upsert, IDOR, unconfigured 503, delete cascade.
 - Frontend: **17 test files, 114 passed** (page tests for all 11 pages, sanitizer, defang, Phase 6 security suite, Layout drawer, bidi); `npm run build` OK.
+- **Live Phase 9 smoke test (https://phantomx-neon.vercel.app, fake `@example.test` users, synthetic email):** `/api/health` 200 `{status:ok, db:up}` with `Cache-Control: no-store` and API CSP; register/me 200, no token 401; investigation from `phish-credential.eml` 201 completed (score 86); get 200, other user 404; list 200; `/api/health?x=1` 400; dashboard/IOCs/CSV 200; report 201; mailbox status (Gmail not configured, IMAP available); integrations show keys not configured; unknown route 404 JSON; delete 204 then 404; failed login carries `RateLimit-Policy`; SPA has CSP, HSTS, nosniff. 9 pages at 360 px in the browser: no horizontal scroll, drawer opens, RLO subject neutralised. Test investigations deleted; the fake test accounts remain.
 - Phase 8 browser layout check (dev servers, fake user, synthetic email): 10 pages at 360 and 768 px, no horizontal scroll; drawer opens, traps focus, sets inert, closes on Esc and returns focus; RLO subject shown in `<bdi>` with the control character removed.
 - Live Phase 7 smoke (dev server, no Google keys): `/mailbox/status` 200 with `configured` false, other mailbox routes 503 `UNCONFIGURED`, `DELETE /mailbox` 204, callback 302 `?error=unconfigured`, Mailbox Scanner page shows the unconfigured card, privacy notice and the `invalid_state` notice with no links.
 - Live Phase 6 smoke test (dev servers, in-memory Mongo, fake data, no keys): register → paste email → safe preview → full analysis → all 8 detail tabs → sandboxed HTML preview (no href/script/remote content) → Threat Intel, IOC Explorer, Assistant, Reports (generate + preview), Settings, Dashboard; no errors, no live external links except MITRE references.
@@ -582,14 +593,14 @@ To enable real integrations, put keys in `backend/.env` locally (git-ignored) fo
 ### 14.2 Still required
 - Live Gmail test with the owner's own OAuth client (Testing mode, read-only scope), incl. confirming Google's revoke scope (N1 note).
 - Live tests with real free-tier keys (VT, URLhaus, AbuseIPDB, Gemini) on synthetic fixtures only.
-- Vercel preview deploy smoke test (cold start, 4 MB cap, Mongo rate limit store, XFF/`TRUST_PROXY` behaviour, CSP doesn't break the SPA).
-- Check on a physical phone after deploy.
+- Check on a physical phone (the owner can open the live URL).
+- Live AI/TI/Gmail once the owner adds the keys to Vercel.
 
 ---
 
 ## 15. The exact next development task
 
-1. Report Phase 8 to the owner → **ask approval for Phase 9** (Vercel + Atlas deploy). Needs the owner's keys in the OpenBot vault first (Atlas URI, generated JWT secret, optional Gemini/VT/URLhaus/AbuseIPDB, Google OAuth client, encryption key).
+1. All 9 phases are done. Optional next work: the owner creates free Gemini/VirusTotal/URLhaus/AbuseIPDB keys and a Google OAuth client (Testing mode) → add them to Vercel env (never in chat) → redeploy → live provider + Gmail tests on synthetic data.
 2. Live Gmail testing needs the owner's Google OAuth client in the OpenBot vault (placeholders only: `GOOGLE_CLIENT_ID=<your-client-id>`, `GOOGLE_CLIENT_SECRET=<your-client-secret>`, `GOOGLE_REDIRECT_URI=<callback-url>`, `MAILBOX_ENCRYPTION_KEY=<64-hex>`).
 
 ---
@@ -598,10 +609,8 @@ To enable real integrations, put keys in `backend/.env` locally (git-ignored) fo
 
 | Priority | Task | Owner (planned) | Depends on |
 |---|---|---|---|
-| P0 | Owner approval for Phase 9 | Owner | — |
-| P3 | Owner adds free keys via OpenBot vault (Atlas URI, Gemini, VT, URLhaus, AbuseIPDB, JWT secret, encryption key) → live real-provider test on synthetic fixtures | Owner + Rex | `docs/setup/api-keys.md` |
+| P0 | Owner adds optional keys to Vercel → live AI/TI/Gmail tests | Owner + Rex | owner's free accounts |
 | P3 | Live Gmail test of Phase 7 (read-only scope, Testing mode) | Owner + Rex | Owner's Google OAuth client (vault) |
-| P5 | Phase 9: create Vercel project (Node 22, env vars, `MAX_EML_BYTES=4194304`), Atlas M0 + least-privilege user, add production Gmail redirect URI, deploy, smoke test, final README with diagram/API docs/Gmail Testing-mode setup/limitations | Rex | owner approval + keys |
 | Later | React Router v7 upgrade; JWT `tokenVersion`; DKIM cryptographic verification; field-level encryption of bodies | — | — |
 
 **Working rules to keep:** strict phase gates (owner approves every phase); never claim tests pass without running them; synthetic data only, never real inboxes in tests; no secrets in code, chat, logs or docs; one committer; commit trailer on every commit; the owner never pays for any service; use only free tiers (non-commercial).

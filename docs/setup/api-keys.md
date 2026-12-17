@@ -111,9 +111,18 @@ URLhaus now requires a free **Auth-Key**.
 3. In `backend/.env`: `ABUSEIPDB_API_KEY=your-key`
 4. Free limit: **1,000 IP checks per day**, non-commercial personal projects only.
 
-## 7. Gmail OAuth (later phase) → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
+## 7. Gmail OAuth (optional) → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
 
-Coming in a later phase. Leave these empty for now; PhantomX works without them.
+Gmail connect is built (read-only). Without these keys PhantomX still works; the Gmail button just shows "not configured". IMAP connect needs only `MAILBOX_ENCRYPTION_KEY`.
+
+1. Go to https://console.cloud.google.com/, create a project (for example `phantomx`) and enable the **Gmail API**.
+2. **OAuth consent screen**: user type **External**, publishing status **Testing**. Add your own Google account under **Test users**.
+3. Add the single scope `https://www.googleapis.com/auth/gmail.readonly`.
+4. **Credentials → Create credentials → OAuth client ID**, type **Web application**. Add the authorised redirect URI(s):
+   - Local: `http://localhost:5000/api/mailbox/gmail/callback`
+   - Live: `https://<your-app>.vercel.app/api/mailbox/gmail/callback` (the demo uses `https://phantomx-neon.vercel.app/api/mailbox/gmail/callback`)
+5. Copy the client ID and secret. Locally, put them in `backend/.env` with `GOOGLE_REDIRECT_URI` set to the local URI. On Vercel, add them under **Project → Settings → Environment Variables** with the live URI, then redeploy.
+6. Testing mode limits: refresh tokens expire after **7 days** (PhantomX then shows "reconnect required") and at most 100 test users. Publishing needs Google verification and a security assessment because `gmail.readonly` is a restricted scope.
 
 ---
 
