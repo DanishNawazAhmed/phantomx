@@ -11,10 +11,10 @@ import { parsedFixture, addr } from './helpers.js';
 const ids = (results) => results.map((r) => r.ruleId);
 
 describe('runRules: catalogue and output shape', () => {
-  it('knows the 27 rules (25 from scoring-and-rules.md + Phase 8 R-ATT-007 and R-SE-006)', () => {
-    expect(RULE_IDS).toHaveLength(27);
-    expect(new Set(RULE_IDS).size).toBe(27);
-    expect(Object.keys(RULE_WEIGHTS)).toHaveLength(27);
+  it('knows the 28 rules (25 from scoring-and-rules.md + Phase 8 R-ATT-007, R-SE-006 and post-Phase 9 R-URL-008)', () => {
+    expect(RULE_IDS).toHaveLength(28);
+    expect(new Set(RULE_IDS).size).toBe(28);
+    expect(Object.keys(RULE_WEIGHTS)).toHaveLength(28);
     expect(Object.keys(RULE_WEIGHTS).sort()).toEqual([...RULE_IDS].sort());
   });
 

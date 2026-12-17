@@ -1,7 +1,7 @@
 # PhantomX
 
 **AI-assisted phishing detection, email forensics and threat-intelligence platform** for Tier 1/Tier 2 SOC analysts.
-Upload or paste a suspicious email, or pull it read-only from a mailbox, and PhantomX parses it safely, checks SPF/DKIM/DMARC, runs 27 deterministic detection rules, extracts and defangs IOCs, maps findings to MITRE ATT&CK and produces a 0–100 risk score with an incident report. Deterministic evidence drives the verdict. Threat-intel lookups and Google Gemini only add context; Gemini can never override the deterministic score.
+Upload or paste a suspicious email, or pull it read-only from a mailbox, and PhantomX parses it safely, checks SPF/DKIM/DMARC, runs 28 deterministic detection rules, extracts and defangs IOCs, maps findings to MITRE ATT&CK and produces a 0–100 risk score with an incident report. Deterministic evidence drives the verdict. Threat-intel lookups and Google Gemini only add context; Gemini can never override the deterministic score.
 
 **Live demo:** https://phantomx-neon.vercel.app
 
@@ -20,7 +20,7 @@ Upload or paste a suspicious email, or pull it read-only from a mailbox, and Pha
 - Header forensics: SPF, DKIM, DMARC, Received chain, Reply-To / Return-Path mismatches
 
 **Detection and scoring**
-- 27 deterministic rules (impersonation, header mismatches, URLs, attachments, social engineering), including look-alike domains, Unicode homographs and disguised file names; authentication results add their own score
+- 28 deterministic rules (impersonation, header mismatches, URLs, attachments, social engineering), including look-alike domains, Unicode homographs and disguised file names; authentication results add their own score
 - IOC extraction (URL, domain, IPv4, email, file name, SHA-256), defanged by default; private and reserved IPs excluded
 - MITRE ATT&CK mapping with an allowlist
 - Explainable 0–100 score with category caps and risk bands (Low, Moderate, High, Critical); per-user rule weights in Settings
@@ -107,7 +107,7 @@ Then open http://localhost:5173. The optional keys (Gemini, threat intel, Gmail)
 
 ```bash
 npm test                      # both suites, from the repo root
-npm test --prefix backend     # 69 files: 1176 passed, 1 skipped
+npm test --prefix backend     # 69 files: 1182 passed, 1 skipped
 npm test --prefix frontend    # 17 files: 116 passed
 npm run build                 # production frontend build
 ```

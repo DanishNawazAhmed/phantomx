@@ -15,7 +15,7 @@
  *   T1566.001 Spearphishing Attachment  R-ATT-001..005 or R-ATT-007 (bidi-disguised name) with an attachment present, or a TI hit on an attachment hash
  *   T1204.002 Malicious File            R-ATT-001/004/005 (runnable / macro file) with an attachment, or a TI hit on an attachment hash
  *   T1566.002 Spearphishing Link        any R-URL-* rule, or a TI hit on a link host/URL
- *   T1204.001 Malicious Link            deceptive link (R-URL-001 disguised, R-URL-002 raw IP, R-URL-007 userinfo) or a TI hit on a link
+ *   T1204.001 Malicious Link            deceptive link (R-URL-001 disguised, R-URL-002 raw IP, R-URL-007 userinfo, R-URL-008 homograph host) or a TI hit on a link
  *   T1598     Phishing for Information  R-URL-006 credential-lure link, or R-SE-002 credential wording together with a link rule or an HTML attachment (R-ATT-002)
  *   T1656     Impersonation             any R-IMP-* rule
  *   T1566     Phishing (parent)         only when no .001/.002 applies: R-IMP-*, R-HDR-001 or a TI hit on another
@@ -30,9 +30,9 @@ import { defang } from '../ioc/defang.js';
 
 const ATT_ANY = ['R-ATT-001', 'R-ATT-002', 'R-ATT-003', 'R-ATT-004', 'R-ATT-005', 'R-ATT-007'];
 const ATT_EXEC = ['R-ATT-001', 'R-ATT-004', 'R-ATT-005'];
-const URL_ANY = ['R-URL-001', 'R-URL-002', 'R-URL-003', 'R-URL-004', 'R-URL-005', 'R-URL-006', 'R-URL-007'];
-const URL_STRONG = ['R-URL-001', 'R-URL-002', 'R-URL-006', 'R-URL-007'];
-const URL_DECEPTIVE = ['R-URL-001', 'R-URL-002', 'R-URL-007'];
+const URL_ANY = ['R-URL-001', 'R-URL-002', 'R-URL-003', 'R-URL-004', 'R-URL-005', 'R-URL-006', 'R-URL-007', 'R-URL-008'];
+const URL_STRONG = ['R-URL-001', 'R-URL-002', 'R-URL-006', 'R-URL-007', 'R-URL-008'];
+const URL_DECEPTIVE = ['R-URL-001', 'R-URL-002', 'R-URL-007', 'R-URL-008'];
 const IMP_ANY = ['R-IMP-001', 'R-IMP-002', 'R-IMP-003', 'R-IMP-004', 'R-IMP-005'];
 const SE_ANY = ['R-SE-001', 'R-SE-002', 'R-SE-003', 'R-SE-004', 'R-SE-005'];
 

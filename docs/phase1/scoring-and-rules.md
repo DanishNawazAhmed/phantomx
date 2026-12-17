@@ -96,7 +96,7 @@ Rules:
 
 ## 5. Rule catalogue (Module B)
 
-Format: `R-<CAT>-NNN`. Weight is the default points (pointsRaw). Keyword rules are low weight (2-5 points each). The catalogue has **27 rules** (R-ATT-007 and R-SE-006 added in Phase 8, security finding D-03); weights live in `backend/src/config/scoringDefaults.js`.
+Format: `R-<CAT>-NNN`. Weight is the default points (pointsRaw). Keyword rules are low weight (2-5 points each). The catalogue has **28 rules** (R-ATT-007 and R-SE-006 added in Phase 8, security finding D-03; R-URL-008 added after Phase 9 to close the look-alike link gap); weights live in `backend/src/config/scoringDefaults.js`.
 
 ### 5.1 Impersonation (`impersonation`, cap 25)
 
@@ -134,6 +134,7 @@ Domains are compared as registrable domains (`mail.example.com` equals `example.
 | R-URL-005 | Suspicious TLD | low | 4 | host, tld | Some legitimate businesses use these TLDs |
 | R-URL-006 | Credential-lure path on a host the sender does not own | medium | 8 | path, host, fromDomain | Password-reset links from third-party identity hosts. Does not fire when the host is the sender's own domain |
 | R-URL-007 | `@` in URL userinfo (e.g. `https://brand.com@host`) | high | 12 | url, userinfo, realHost | Rare; old basic-auth links |
+| R-URL-008 | Look-alike (IDN homograph) link host: a decoded host label mixes Latin with Cyrillic/Greek/Armenian letters (`pаypal`), or every character is an ASCII look-alike (all-Cyrillic `аррӏе`). Skipped for the sender's own organisation (R-IMP-003 covers it) | high | 12 | url, host (xn--), decodedHost, looksLike, reason, brandDomain (when the look-alike matches a protected brand) | Genuine single-script IDNs (`münchen`, Russian or Greek words) do not fire; a mixed-script brand name could |
 
 Credential-lure paths: `/login`, `/signin`, `/sign-in`, `/verify`, `/reset`, `/account/confirm`, `/update-payment`.
 

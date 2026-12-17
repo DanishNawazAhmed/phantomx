@@ -1,7 +1,34 @@
-// URL rules R-URL-001..007 (scoring-and-rules.md §5.3). Works on parsed.urls; nothing is fetched.
-import { isIPv4, isOrUnder, sameOrganisation, subdomainLabelCount, tldOf } from '../domains.js';
+// URL rules R-URL-001..008 (scoring-and-rules.md §5.3). Works on parsed.urls; nothing is fetched.
+import { domainToASCII, domainToUnicode } from 'node:url';
+import { isIPv4, isOrUnder, registrableDomain, sameOrganisation, subdomainLabelCount, tldOf } from '../domains.js';
 
 const LURE_PATH = /(login|signin|sign-in|verify|reset|account\/confirm|update-payment)/i;
+
+// R-URL-008: lower-case Cyrillic, Greek, Armenian and Latin-extended letters that look like ASCII letters.
+const CONFUSABLES = new Map(Object.entries({
+  а: 'a', в: 'b', с: 'c', ԁ: 'd', е: 'e', ё: 'e', һ: 'h', і: 'i', ї: 'i', ј: 'j', к: 'k', ӏ: 'l', м: 'm', п: 'n',
+  о: 'o', р: 'p', ԛ: 'q', г: 'r', ѕ: 's', т: 't', ц: 'u', ν: 'v', ѵ: 'v', ԝ: 'w', х: 'x', у: 'y', ү: 'y', з: '3',
+  α: 'a', ε: 'e', ι: 'i', κ: 'k', ο: 'o', ρ: 'p', τ: 't', υ: 'u', χ: 'x', γ: 'y',
+  հ: 'h', ո: 'n', օ: 'o', ս: 'u', ց: 'g',
+  ɑ: 'a', ɡ: 'g', ı: 'i', ɩ: 'i', ȷ: 'j', ɴ: 'n', ɪ: 'i', ʏ: 'y'
+}));
+const NON_LATIN_LOOKALIKE_SCRIPT = /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}]/u;
+const skeletonOf = (label) => [...label].map((c) => CONFUSABLES.get(c) ?? c).join('');
+
+/**
+ * Why a decoded host label is deceptive, or null: "mixed-script" (Latin letters next to
+ * Cyrillic/Greek/Armenian ones, as in "pаypal") or "all-lookalike" (every character maps to an
+ * ASCII look-alike, as in all-Cyrillic "аррӏе"). Genuine IDNs such as "münchen" or "пример" are not flagged.
+ */
+function deceptiveLabel(label) {
+  if (/^[\x20-\x7e]*$/.test(label)) return null;
+  if (/[a-z]/.test(label) && NON_LATIN_LOOKALIKE_SCRIPT.test(label)) return 'mixed-script';
+  const skeleton = skeletonOf(label);
+  if (skeleton !== label && /^[a-z0-9-]+$/.test(skeleton)) return 'all-lookalike';
+  return null;
+}
+
+const toAscii = (host) => domainToASCII(host ?? '') || String(host ?? '').toLowerCase();
 
 function pathOf(href) {
   try {
@@ -106,6 +133,40 @@ export const urlRules = [
       for (const u of parsed.urls) {
         const m = /^https?:\/\/([^/?#]*)@/i.exec(u.href);
         if (m) matches.push({ url: u.href, userinfo: m[1], realHost: u.domain });
+      }
+      return firstOf(matches, (m) => m);
+    }
+  },
+  {
+    id: 'R-URL-008',
+    name: 'Look-alike (IDN homograph) link host',
+    category: 'url',
+    severity: 'high',
+    description: 'The link host uses foreign letters that look like Latin ones (for example a Cyrillic "а" in "pаypal"), so it imitates another site.',
+    evaluate({ parsed, brands }) {
+      const fromAscii = parsed.from?.domain ? toAscii(parsed.from.domain) : null;
+      const matches = [];
+      for (const u of parsed.urls) {
+        const host = toAscii(u.domain);
+        if (!host || isIPv4(host)) continue;
+        const labels = host.split('.');
+        // eslint-disable-next-line no-control-regex
+        if (!labels.some((l) => l.startsWith('xn--')) && !/[^\x00-\x7f]/.test(u.domain ?? '')) continue;
+        // The sender's own IDN site is R-IMP-003's job; do not count it twice.
+        if (fromAscii && sameOrganisation(host, fromAscii)) continue;
+        const decoded = domainToUnicode(host) || host;
+        const reasons = decoded.split('.').map(deceptiveLabel).filter(Boolean);
+        if (reasons.length === 0) continue;
+        const skeletonHost = decoded.split('.').map(skeletonOf).join('.');
+        const brand = (brands?.protectedBrands ?? []).find((b) => registrableDomain(b) === registrableDomain(skeletonHost));
+        matches.push({
+          url: u.href,
+          host,
+          decodedHost: decoded,
+          looksLike: skeletonHost,
+          reason: reasons[0],
+          ...(brand ? { brandDomain: brand } : {})
+        });
       }
       return firstOf(matches, (m) => m);
     }

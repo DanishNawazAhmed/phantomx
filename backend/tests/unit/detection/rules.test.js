@@ -138,6 +138,53 @@ describe('URL rules', () => {
     expect(find(p, 'R-URL-007').evidence).toMatchObject({ userinfo: 'bank.example', realHost: 'evil.example' });
     expect(fired(parsedFixture({ urls: [url('https://bank.example/x')] }))).not.toContain('R-URL-007');
   });
+
+  describe('R-URL-008 look-alike (IDN homograph) link host', () => {
+    it('fires on a mixed-script host (Cyrillic а in pаypal) and names the imitated brand', () => {
+      const p = parsedFixture({ urls: [url('https://p\u0430ypal.com/signin')] });
+      const r = find(p, 'R-URL-008');
+      expect(r).toMatchObject({ category: 'url', severity: 'high', weight: 12 });
+      expect(r.evidence).toMatchObject({
+        host: 'xn--pypal-4ve.com', decodedHost: 'p\u0430ypal.com', looksLike: 'paypal.com', reason: 'mixed-script', brandDomain: 'paypal.com', matchCount: 1
+      });
+    });
+
+    it('fires on an all-Cyrillic look-alike host (аррӏе = apple) given in xn-- form', () => {
+      const host = new URL('http://\u0430\u0440\u0440\u04cf\u0435.com/').hostname;
+      expect(host.startsWith('xn--')).toBe(true);
+      const r = find(parsedFixture({ urls: [url(`http://${host}/login`)] }), 'R-URL-008');
+      expect(r.evidence).toMatchObject({ reason: 'all-lookalike', looksLike: 'apple.com', brandDomain: 'apple.com' });
+    });
+
+    it('fires for a non-brand look-alike without a brandDomain', () => {
+      const r = find(parsedFixture({ urls: [url('https://g\u043eodbank.example/x')] }), 'R-URL-008');
+      expect(r.evidence).toMatchObject({ looksLike: 'goodbank.example', reason: 'mixed-script' });
+      expect(r.evidence.brandDomain).toBeUndefined();
+    });
+
+    it('does not fire on plain ASCII links, IP links or genuine single-script IDNs', () => {
+      const urls = [
+        url('https://www.paypal.com/signin'),
+        url('http://198.51.100.7/x'),
+        url('https://m\u00fcnchen.example/'), // Latin with an umlaut
+        url('https://\u043f\u0440\u0438\u043c\u0435\u0440.example/'), // Russian "пример": п/и are not look-alikes
+        url('https://\u03b5\u03bb\u03bb\u03ac\u03b4\u03b1.example/') // Greek word with λ/ά
+      ];
+      expect(fired(parsedFixture({ urls }))).not.toContain('R-URL-008');
+    });
+
+    it('does not double-count a link to the sender’s own IDN domain (R-IMP-003 covers it)', () => {
+      const p = parsedFixture({ from: addr('Bank', 'bank@xn--pypal-4ve.com'), urls: [url('https://login.p\u0430ypal.com/')] });
+      const ids = fired(p);
+      expect(ids).toContain('R-IMP-003');
+      expect(ids).not.toContain('R-URL-008');
+    });
+
+    it('counts every deceptive link but reports the first', () => {
+      const p = parsedFixture({ urls: [url('https://example.org/'), url('https://p\u0430ypal.com/'), url('https://\u0430pple.com/')] });
+      expect(find(p, 'R-URL-008').evidence).toMatchObject({ decodedHost: 'p\u0430ypal.com', matchCount: 2 });
+    });
+  });
 });
 
 describe('attachment rules', () => {
