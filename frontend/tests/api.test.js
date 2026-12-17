@@ -18,4 +18,21 @@ describe('services/api', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ status: 401, code: 'UNAUTHORIZED', message: 'Invalid email or password' });
   });
+
+  it('gives a clear message for the platform plain-text 413 (body over the Vercel limit)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('Request Entity Too Large\n\nFUNCTION_PAYLOAD_TOO_LARGE', { status: 413, headers: { 'Content-Type': 'text/plain' } })
+    );
+    const err = await apiFetch('/investigations', { method: 'POST', body: new FormData() }).catch((e) => e);
+    expect(err).toMatchObject({ status: 413, code: 'PAYLOAD_TOO_LARGE' });
+    expect(err.message).toMatch(/too large.*4 MB/);
+  });
+
+  it('keeps the API message for a JSON 413', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'Payload exceeds the allowed size' } }), { status: 413 })
+    );
+    const err = await apiFetch('/investigations', { method: 'POST', body: {} }).catch((e) => e);
+    expect(err.message).toBe('Payload exceeds the allowed size');
+  });
 });

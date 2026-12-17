@@ -52,6 +52,10 @@ async function rawFetch(path, { method = 'GET', body, headers = {}, signal, acce
     const data = await res.json().catch(() => null);
     const e = data?.error ?? {};
     if (res.status === 401 && hadToken && onUnauthorized) onUnauthorized();
+    // Vercel rejects bodies over ~4.5 MB itself, with a plain-text 413 that has no JSON envelope.
+    if (res.status === 413 && !data?.error) {
+      throw new ApiError(413, 'PAYLOAD_TOO_LARGE', 'The email is too large to upload. The limit is 4 MB.');
+    }
     throw new ApiError(res.status, e.code ?? 'HTTP_ERROR', e.message ?? `Request failed (${res.status})`, e.details);
   }
   return res;

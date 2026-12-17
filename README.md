@@ -107,8 +107,8 @@ Then open http://localhost:5173. The optional keys (Gemini, threat intel, Gmail)
 
 ```bash
 npm test                      # both suites, from the repo root
-npm test --prefix backend     # 68 files: 1173 passed, 1 skipped
-npm test --prefix frontend    # 17 files: 114 passed
+npm test --prefix backend     # 69 files: 1176 passed, 1 skipped
+npm test --prefix frontend    # 17 files: 116 passed
 npm run build                 # production frontend build
 ```
 
